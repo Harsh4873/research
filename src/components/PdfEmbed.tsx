@@ -1,5 +1,6 @@
 import { Download, ExternalLink, FileText, RefreshCw, Upload } from 'lucide-react';
 import type { PdfLoadStatus } from './ArticlePane';
+import { openDataPdfUrl } from '../lib/figure-src';
 
 export interface PdfSource {
   label: string;
@@ -23,6 +24,7 @@ export function pdfSources(front: Record<string, string | undefined>): PdfSource
   }
   if (pmcid) {
     out.push({ label: 'PubMed Central', url: `https://pmc.ncbi.nlm.nih.gov/articles/${pmcid}/pdf/`, note: 'NCBI’s copy' });
+    out.push({ label: 'PMC open data', url: openDataPdfUrl(pmcid), note: 'Downloads the file, ready to add here' });
   }
   return out.filter((source, index) => out.findIndex((other) => other.url === source.url) === index);
 }

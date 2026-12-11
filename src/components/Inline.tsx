@@ -1,9 +1,10 @@
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { ImageOff } from 'lucide-react';
 import type { Inline } from '../model';
 import { normalizeKey } from '../lib/extract';
 import { BIO_ID_RE, bioIdHref, resolveHref } from '../lib/bio-links';
 import { openFigure } from './FigureLightbox';
+import { figureCandidates, figureFallbackHref } from '../lib/figure-src';
 
 /** A link that leaves the app. The extra words are for the accessible name only. */
 export function NewTabLink({
@@ -102,14 +103,16 @@ export function autoLink(text: string, keyPrefix: string): ReactNode[] {
  * link rather than to a broken image.
  */
 export function PaperImage({ src, alt, caption }: { src: string; alt: string; caption?: string }) {
-  const [failed, setFailed] = useState(false);
+  const candidates = useMemo(() => figureCandidates(src), [src]);
+  const [attempt, setAttempt] = useState(0);
   const [loaded, setLoaded] = useState(false);
+  const current = candidates[attempt];
 
-  if (failed) {
+  if (!current) {
     return (
       <span className="figure-fallback">
         <ImageOff size={15} aria-hidden />
-        <NewTabLink href={src}>
+        <NewTabLink href={figureFallbackHref(src)}>
           {alt ? `${alt}: open the image` : 'Open the image'}
         </NewTabLink>
       </span>
@@ -118,19 +121,40 @@ export function PaperImage({ src, alt, caption }: { src: string; alt: string; ca
 
   return (
     <span className="figure-wrap" data-loaded={loaded}>
-      <button type="button" className="figure-open" onClick={() => openFigure(src, caption || alt)} title="View this figure larger">
+      <button type="button" className="figure-open" onClick={() => openFigure(current, caption || alt)} title="View this figure larger">
         <img
-          src={src}
+          key={current}
+          src={current}
           alt={alt}
           loading="lazy"
           data-figure=""
           data-caption={caption || alt}
           onLoad={() => setLoaded(true)}
-          onError={() => setFailed(true)}
+          onError={() => setAttempt((n) => n + 1)}
         />
         <span className="sr-only">View this figure larger</span>
       </button>
     </span>
+  );
+}
+
+/** A small figure image that walks the same fallbacks as PaperImage. */
+export function FigureThumbImage({ src, alt, caption, onSource }: { src: string; alt: string; caption: string; onSource?: (url: string) => void }) {
+  const candidates = useMemo(() => figureCandidates(src), [src]);
+  const [attempt, setAttempt] = useState(0);
+  const current = candidates[attempt];
+  if (!current) return <ImageOff size={18} aria-hidden />;
+  return (
+    <img
+      key={current}
+      src={current}
+      alt={alt}
+      loading="lazy"
+      data-figure=""
+      data-caption={caption}
+      onLoad={() => onSource?.(current)}
+      onError={() => setAttempt((n) => n + 1)}
+    />
   );
 }
 
