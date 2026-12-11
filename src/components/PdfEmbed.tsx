@@ -19,8 +19,12 @@ export function pdfSources(front: Record<string, string | undefined>): PdfSource
   if (pmcid) {
     out.push({ label: 'Europe PMC', url: `https://europepmc.org/articles/${pmcid}?pdf=render`, note: 'Archived copy, opens directly' });
   }
+  const doi = front.doi?.trim().replace(/^https?:\/\/(dx\.)?doi\.org\//i, '');
+  if (doi && /^10\.\d{4,9}\/\S+$/.test(doi)) {
+    out.push({ label: 'Publisher', url: `https://doi.org/${doi}`, note: 'The journal’s article page' });
+  }
   if (front.pdfurl && /^https:\/\//i.test(front.pdfurl)) {
-    out.push({ label: 'Publisher', url: front.pdfurl, note: 'The journal’s own file' });
+    out.push({ label: 'Listed full text', url: front.pdfurl, note: 'Where the archive points for the full text' });
   }
   if (pmcid) {
     out.push({ label: 'PubMed Central', url: `https://pmc.ncbi.nlm.nih.gov/articles/${pmcid}/pdf/`, note: 'NCBI’s copy' });
