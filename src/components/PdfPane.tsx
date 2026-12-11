@@ -1,24 +1,14 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
-import type { PDFDocumentProxy } from 'pdfjs-dist';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy, TextLayer } from 'pdfjs-dist';
 import { findItemSpan, findQuotePage, pageText } from '../lib/locate-quote';
 import { scrollInPane } from '../lib/scroll';
+import '../pdf-text.css';
 
-type PdfjsApi = {
-  getDocument: (src: { data: ArrayBuffer; useSystemFonts?: boolean }) => { promise: Promise<PDFDocumentProxy> };
-  Util: { transform: (m1: unknown, m2: unknown) => number[] };
-};
+type PdfjsApi = typeof import('pdfjs-dist');
 
 export interface LocateRequest {
   text: string;
   id: number;
-}
-
-interface Box {
-  str: string;
-  left: number;
-  top: number;
-  width: number;
-  height: number;
 }
 
 interface PdfPaneProps {
@@ -31,13 +21,12 @@ export function PdfPane({ bytes, locate }: PdfPaneProps) {
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [pdfjs, setPdfjs] = useState<PdfjsApi | null>(null);
   const [pageTexts, setPageTexts] = useState<string[] | null>(null);
-  const [scale, setScale] = useState(1);
+  const [width, setWidth] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [miss, setMiss] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    let loaded: PDFDocumentProxy | null = null;
+    let task: PDFDocumentLoadingTask | undefined;
     setError(null);
     setPageTexts(null);
     setDoc(null);
@@ -46,14 +35,10 @@ export function PdfPane({ bytes, locate }: PdfPaneProps) {
         const { loadPdfjs } = await import('../lib/pdf-import');
         const lib = await loadPdfjs();
         if (cancelled) return;
-        const task = lib.getDocument({ data: bytes.slice(0), useSystemFonts: true });
+        task = lib.getDocument({ data: bytes.slice(0), useSystemFonts: true });
         const next = await task.promise;
-        if (cancelled) {
-          await next.destroy();
-          return;
-        }
-        loaded = next;
-        setPdfjs(lib as PdfjsApi);
+        if (cancelled) return;
+        setPdfjs(lib);
         setDoc(next);
       } catch {
         if (!cancelled) setError('This PDF could not be opened.');
@@ -61,77 +46,57 @@ export function PdfPane({ bytes, locate }: PdfPaneProps) {
     })();
     return () => {
       cancelled = true;
-      void loaded?.destroy();
+      void task?.destroy().catch(() => {});
     };
   }, [bytes]);
 
+  const needsIndex = locate !== null;
   useEffect(() => {
-    if (!doc) return;
+    if (!doc || !needsIndex) return;
     let cancelled = false;
     void (async () => {
       const texts: string[] = [];
       for (let number = 1; number <= doc.numPages; number += 1) {
         if (cancelled) return;
-        const page = await doc.getPage(number);
-        const content = await page.getTextContent();
-        const parts: string[] = [];
-        for (const item of content.items) {
-          if (item && typeof item === 'object' && 'str' in item && item.str) parts.push(item.str);
+        try {
+          const page = await doc.getPage(number);
+          const content = await page.getTextContent();
+          texts.push(pageText(content.items.flatMap((item) => 'str' in item ? [item.str] : [])));
+        } catch {
+          // A damaged page can still have readable pages on either side.
+          texts.push('');
         }
-        texts.push(pageText(parts));
       }
       if (!cancelled) setPageTexts(texts);
     })();
-    return () => {
-      cancelled = true;
-    };
-  }, [doc]);
+    return () => { cancelled = true; };
+  }, [doc, needsIndex]);
 
   useEffect(() => {
     const scroller = scrollerRef.current;
     if (!scroller || !doc) return;
-    let cancelled = false;
-    const fit = () => {
-      void doc.getPage(1).then((page) => {
-        if (cancelled) return;
-        const base = page.getViewport({ scale: 1 });
-        const width = Math.max(280, scroller.clientWidth - 32);
-        setScale(Math.min(1.8, Math.max(0.7, width / base.width)));
-      });
-    };
-    fit();
-    const observer = new ResizeObserver(fit);
+    const observer = new ResizeObserver(([entry]) => {
+      // The reader can be hidden behind Tools on phones. Retain its last visible size.
+      if (entry.contentRect.width > 0) setWidth(entry.contentRect.width);
+    });
     observer.observe(scroller);
-    return () => {
-      cancelled = true;
-      observer.disconnect();
-    };
+    return () => observer.disconnect();
   }, [doc]);
 
-  const pageIndex = locate && pageTexts ? findQuotePage(pageTexts, locate.text) : -1;
-
+  const pageIndex = useMemo(
+    () => locate && pageTexts ? findQuotePage(pageTexts, locate.text) : -1, [locate, pageTexts],
+  );
   useEffect(() => {
-    if (!locate || !pageTexts) return;
-    setMiss(pageIndex < 0);
-    if (pageIndex < 0) return;
-    const scroller = scrollerRef.current;
-    const page = scroller?.querySelector<HTMLElement>(`[data-page="${pageIndex + 1}"]`);
+    const page = scrollerRef.current?.querySelector<HTMLElement>(`[data-page="${pageIndex + 1}"]`);
     if (page) scrollInPane(page, 'start');
-  }, [locate, pageTexts, pageIndex]);
+  }, [locate, pageIndex]);
 
-  if (error) {
-    return <p className="doc-status">{error}</p>;
-  }
-  if (!doc || !pdfjs) {
-    return <p className="doc-status">Opening the PDF…</p>;
-  }
-
+  if (error) return <p className="doc-status" role="status">{error}</p>;
+  if (!doc || !pdfjs) return <p className="doc-status">Opening the PDF…</p>;
   return (
     <div className="pdf-stack" ref={scrollerRef}>
-      {miss && (
-        <p className="locate-miss" role="status">
-          That line isn’t in the PDF text.
-        </p>
+      {locate && pageTexts && pageIndex < 0 && (
+        <p className="locate-miss" role="status">That line isn’t in the PDF text.</p>
       )}
       {Array.from({ length: doc.numPages }, (_, index) => (
         <PdfPage
@@ -139,9 +104,8 @@ export function PdfPane({ bytes, locate }: PdfPaneProps) {
           doc={doc}
           pdfjs={pdfjs}
           pageNumber={index + 1}
-          scale={scale}
-          quote={locate && pageIndex === index ? locate.text : null}
-          locateId={locate?.id ?? 0}
+          width={width}
+          locate={index === pageIndex ? locate : null}
           root={scrollerRef}
         />
       ))}
@@ -155,60 +119,51 @@ function pageGap(scroller: HTMLElement, element: HTMLElement): number | null {
   const root = scroller.getBoundingClientRect();
   const box = element.getBoundingClientRect();
   if (box.height === 0) return null;
-  const above = root.top - box.bottom;
-  const below = box.top - root.bottom;
-  return Math.max(above, below, 0);
+  return Math.max(root.top - box.bottom, box.top - root.bottom, 0);
 }
 
-function PdfPage({
-  doc,
-  pdfjs,
-  pageNumber,
-  scale,
-  quote,
-  locateId,
-  root,
-}: {
+function PdfPage({ doc, pdfjs, pageNumber, width, locate, root }: {
   doc: PDFDocumentProxy;
   pdfjs: PdfjsApi;
   pageNumber: number;
-  scale: number;
-  quote: string | null;
-  locateId: number;
+  width: number;
+  locate: LocateRequest | null;
   root: RefObject<HTMLDivElement | null>;
 }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
-  const [show, setShow] = useState(pageNumber <= 2);
-  const [boxes, setBoxes] = useState<Box[]>([]);
-  const [span, setSpan] = useState<{ start: number; end: number } | null>(null);
-
-  useEffect(() => {
-    if (quote) setShow(true);
-  }, [quote, locateId]);
+  const textRef = useRef<HTMLDivElement>(null);
+  const [page, setPage] = useState<PDFPageProxy | null>(null);
+  const [layer, setLayer] = useState<TextLayer | null>(null);
+  const [nearby, setNearby] = useState(pageNumber <= 2);
+  const [error, setError] = useState('');
+  const [textError, setTextError] = useState(false);
+  const show = nearby || !!locate;
 
   useEffect(() => {
     let cancelled = false;
-    void doc.getPage(pageNumber).then((page) => {
-      if (cancelled) return;
-      const viewport = page.getViewport({ scale });
-      setSize({ width: viewport.width, height: viewport.height });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [doc, pageNumber, scale]);
+    void doc.getPage(pageNumber).then(
+      (next) => { if (!cancelled) setPage(next); },
+      () => { if (!cancelled) setError(`Page ${pageNumber} could not be opened.`); },
+    );
+    return () => { cancelled = true; };
+  }, [doc, pageNumber]);
+
+  const viewport = useMemo(() => {
+    if (!page || width <= 0) return null;
+    const base = page.getViewport({ scale: 1 });
+    return page.getViewport({ scale: Math.min(1.8, width / base.width) });
+  }, [page, width]);
 
   useEffect(() => {
     const element = wrapRef.current;
     const scroller = root.current;
-    if (!element || !scroller || !size) return;
+    if (!element || !scroller || !viewport) return;
     const update = () => {
       const gap = pageGap(scroller, element);
       if (gap === null) return;
-      if (gap <= 700) setShow(true);
-      else if (!quote && gap > 1600) setShow(false);
+      if (gap <= 700) setNearby(true);
+      else if (gap > 1600) setNearby(false);
     };
     const showNear = new IntersectionObserver(update, { root: scroller, rootMargin: '700px 0px' });
     const hideFar = new IntersectionObserver(update, { root: scroller, rootMargin: '1600px 0px' });
@@ -221,83 +176,81 @@ function PdfPage({
       hideFar.disconnect();
       resize.disconnect();
     };
-  }, [root, size, quote]);
+  }, [root, viewport]);
 
   useEffect(() => {
-    if (!quote) setSpan(null);
-    if (!show || !size) return;
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!show || !canvas || !page || !viewport) return;
     let cancelled = false;
-    let task: { cancel: () => void; promise: Promise<unknown> } | null = null;
+    let task: ReturnType<PDFPageProxy['render']> | undefined;
+    setError('');
     void (async () => {
-      const page = await doc.getPage(pageNumber);
-      if (cancelled) return;
-      const viewport = page.getViewport({ scale });
-      const outputScale = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.floor(viewport.width * outputScale);
-      canvas.height = Math.floor(viewport.height * outputScale);
-      canvas.style.width = `${viewport.width}px`;
-      canvas.style.height = `${viewport.height}px`;
-      const renderTask = page.render({
-        canvas,
-        viewport,
-        transform: outputScale === 1 ? undefined : [outputScale, 0, 0, outputScale, 0, 0],
-      });
-      task = renderTask;
       try {
-        await renderTask.promise;
+        const ratio = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.max(1, Math.floor(viewport.width * ratio));
+        canvas.height = Math.max(1, Math.floor(viewport.height * ratio));
+        task = page.render({ canvas, viewport, transform: ratio === 1 ? undefined : [ratio, 0, 0, ratio, 0, 0] });
+        await task.promise;
       } catch {
-        return;
+        if (!cancelled) setError(`Page ${pageNumber} could not be drawn.`);
       }
-      if (cancelled) return;
-      const content = await page.getTextContent();
-      const placed: Box[] = [];
-      for (const item of content.items) {
-        if (!item || typeof item !== 'object' || !('str' in item) || !item.str) continue;
-        const tx = pdfjs.Util.transform(viewport.transform, item.transform);
-        const fontHeight = Math.hypot(tx[2], tx[3]) || ('height' in item ? Number(item.height) : 0) || 8;
-        placed.push({
-          str: item.str,
-          left: tx[4],
-          top: tx[5] - fontHeight,
-          width: Math.max(item.width * scale, 1),
-          height: fontHeight,
-        });
-      }
-      if (cancelled) return;
-      setBoxes(placed);
-      setSpan(quote ? findItemSpan(placed.map((box) => box.str), quote) : null);
     })();
     return () => {
       cancelled = true;
       task?.cancel();
     };
-  }, [doc, pageNumber, scale, show, size, pdfjs, quote, locateId]);
+  }, [page, pageNumber, show, viewport]);
 
   useEffect(() => {
-    if (!span) return;
-    const mark = wrapRef.current?.querySelector('.pdf-mark');
-    if (mark instanceof HTMLElement) scrollInPane(mark, 'center');
-  }, [span, locateId]);
+    setLayer(null);
+    setTextError(false);
+    const container = textRef.current;
+    if (!show || !container || !page || !viewport) return;
+    let cancelled = false;
+    let textLayer: TextLayer | undefined;
+    container.style.setProperty('--total-scale-factor', String(viewport.scale * page.userUnit));
+    void (async () => {
+      try {
+        textLayer = new pdfjs.TextLayer({ container, viewport, textContentSource: page.streamTextContent() });
+        await textLayer.render();
+        if (!cancelled) setLayer(textLayer);
+      } catch {
+        if (!cancelled) setTextError(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+      textLayer?.cancel();
+      container.replaceChildren();
+    };
+  }, [page, pdfjs, show, viewport]);
+
+  useEffect(() => {
+    if (!layer || !locate) return;
+    const match = findItemSpan(layer.textContentItemsStr, locate.text);
+    if (!match) return;
+    const marked = layer.textDivs.slice(match.start, match.end + 1);
+    marked.forEach((element) => element.classList.add('pdf-text-hit'));
+    const first = marked.find((element) => element.isConnected);
+    if (first) scrollInPane(first, 'center');
+    return () => marked.forEach((element) => element.classList.remove('pdf-text-hit'));
+  }, [layer, locate]);
 
   return (
     <div
       ref={wrapRef}
       className="pdf-page"
       data-page={pageNumber}
-      style={size ? { width: size.width, height: size.height } : undefined}
+      aria-label={`Page ${pageNumber}`}
+      style={viewport ? { width: viewport.width, height: viewport.height } : undefined}
     >
-      {show && <canvas ref={canvasRef} />}
-      {span &&
-        boxes.slice(span.start, span.end + 1).map((box, index) => (
-          <span
-            key={index}
-            className="pdf-mark"
-            style={{ left: box.left, top: box.top, width: box.width, height: box.height }}
-          />
-        ))}
-      <span className="pdf-page-num">{pageNumber}</span>
+      {show && viewport && <>
+        <canvas ref={canvasRef} aria-hidden="true" />
+        <div className="pdf-text-layer" ref={textRef} />
+      </>}
+      {error && <p className="pdf-page-error" role="status">{error}</p>}
+      {!error && textError && <p className="pdf-page-error" role="status">Text selection is unavailable on this page.</p>}
+      <span className="pdf-page-num" aria-hidden="true">{pageNumber}</span>
     </div>
   );
 }

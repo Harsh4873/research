@@ -6,20 +6,21 @@
 
 export function normalizeForMatch(text: string): string {
   return text
+    .normalize('NFKC')
     .toLowerCase()
     .replace(/[\u2010-\u2015]/g, '')
     .replace(/-\s+/g, '')
     .replace(/-/g, '')
     .replace(/[“”«»]/g, '')
     .replace(/[‘’]/g, '')
-    .replace(/[^a-z0-9%.\s]+/g, ' ')
+    .replace(/[^\p{L}\p{M}\p{N}%.\s]+/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
 /** Longest distinctive phrases to try, then shorter windows of the same quote. */
 export function quoteNeedles(quote: string): string[] {
-  const words = normalizeForMatch(quote).split(' ').filter((word) => word.length > 1);
+  const words = normalizeForMatch(quote).split(' ').filter(Boolean);
   if (words.length === 0) return [];
   const needles: string[] = [words.join(' ')];
   const size = Math.min(8, words.length);
@@ -34,7 +35,7 @@ export function quoteNeedles(quote: string): string[] {
       needles.push(words.slice(i, i + 5).join(' '));
     }
   }
-  return [...new Set(needles.filter((needle) => needle.length >= 6))];
+  return [...new Set(needles)];
 }
 
 function joined(items: string[]): { text: string; ranges: Array<{ start: number; end: number }> } {

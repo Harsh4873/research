@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describePaperId, europePmcQuery, normalizePmcid, parsePaperId, parsePaperIds, trimDoi } from '../src/lib/paper-id';
+import { describePaperId, europePmcQuery, normalizePmcid, parsePaperId, parsePaperIds, parsePaperInput, trimDoi } from '../src/lib/paper-id';
 import { createPaperSet, isPaperSet, paperFrontMatter, paperSubtitle } from '../src/lib/paper-set';
 
 describe('parsePaperId', () => {
@@ -106,5 +106,25 @@ describe('DOIs that contain brackets', () => {
     expect(trimDoi('10.1000/abc)')).toBe('10.1000/abc');
     expect(trimDoi('10.1000/abc(1))')).toBe('10.1000/abc(1)');
     expect(trimDoi('10.1000/abc.,;')).toBe('10.1000/abc');
+  });
+});
+
+describe('reader input', () => {
+  it('opens a single PDF URL even when its filename contains a citation number', () => {
+    const input = parsePaperInput('https://example.org/papers/12345678.pdf?download=1');
+    expect(input.kind).toBe('link');
+    if (input.kind === 'link') expect(input.url.search).toBe('?download=1');
+  });
+
+  it('handles current PMC links, short PMIDs and arXiv abstract links', () => {
+    expect(parsePaperInput('https://pmc.ncbi.nlm.nih.gov/articles/PMC1234567/')).toEqual({ kind: 'id', id: { kind: 'pmcid', value: 'PMC1234567' } });
+    expect(parsePaperInput('37')).toEqual({ kind: 'id', id: { kind: 'pmid', value: '37' } });
+    const arxiv = parsePaperInput('https://arxiv.org/abs/2302.13971');
+    expect(arxiv.kind === 'link' && arxiv.url.href).toBe('https://arxiv.org/pdf/2302.13971');
+  });
+
+  it('keeps lists separate from URLs and rejects credentials in a paper URL', () => {
+    expect(parsePaperInput('PMID 12345678\nPMID 99999999').kind).toBe('list');
+    expect(parsePaperInput('https://user:password@example.org/paper.pdf').kind).toBe('invalid');
   });
 });

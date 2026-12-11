@@ -40,14 +40,14 @@ export function parsePaperId(input: string): PaperId | null {
   if (!raw) return null;
 
   // PMC identifiers, with or without the prefix, including PMC URLs.
-  const pmcUrl = raw.match(/(?:pmc\/articles\/|europepmc\.org\/article\/pmc\/)\s*(PMC\d+|\d+)/i);
+  const pmcUrl = raw.match(/(?:pmc\.ncbi\.nlm\.nih\.gov\/articles\/|pmc\/articles\/|europepmc\.org\/articles?\/(?:pmc\/)?)\s*(PMC\d+|\d+)/i);
   if (pmcUrl) return { kind: 'pmcid', value: normalizePmcid(pmcUrl[1]) };
   if (/^pmc\s*\d+$/i.test(raw)) return { kind: 'pmcid', value: normalizePmcid(raw) };
 
   // PubMed URLs and "pmid: 123" forms.
-  const pubmedUrl = raw.match(/pubmed\.ncbi\.nlm\.nih\.gov\/(\d{4,9})/i);
+  const pubmedUrl = raw.match(/pubmed\.ncbi\.nlm\.nih\.gov\/(\d{1,9})\b/i);
   if (pubmedUrl) return { kind: 'pmid', value: pubmedUrl[1] };
-  const pmidLabelled = raw.match(/\bpmid\s*[:#]?\s*(\d{4,9})\b/i);
+  const pmidLabelled = raw.match(/\bpmid\s*[:#]?\s*(\d{1,9})\b/i);
   if (pmidLabelled) return { kind: 'pmid', value: pmidLabelled[1] };
   const europePmcMed = raw.match(/europepmc\.org\/(?:article\/med\/|abstract\/MED\/)(\d{4,9})/i);
   if (europePmcMed) return { kind: 'pmid', value: europePmcMed[1] };
@@ -102,6 +102,40 @@ export function parsePaperIds(text: string): PaperId[] {
 export function normalizePmcid(value: string): string {
   const digits = value.replace(/[^0-9]/g, '');
   return digits ? `PMC${digits}` : value.toUpperCase();
+}
+
+export type PaperInput =
+  | { kind: 'id'; id: PaperId }
+  | { kind: 'link'; url: URL }
+  | { kind: 'list'; ids: PaperId[] }
+  | { kind: 'invalid' };
+
+/** Classify a single link before scanning for citation numbers in its path or query. */
+export function parsePaperInput(input: string): PaperInput {
+  const text = input.trim();
+  if (/^https?:\/\//i.test(text) && !/\s/.test(text)) {
+    try {
+      const url = new URL(text);
+      if (url.username || url.password) return { kind: 'invalid' };
+      url.hash = '';
+      const path = decodeURIComponent(url.pathname);
+      if (url.hostname === 'arxiv.org' && /^\/abs\//.test(path)) {
+        url.pathname = path.replace(/^\/abs\//, '/pdf/');
+        return { kind: 'link', url };
+      }
+      if (/(?:\.pdf$|\/(?:pdf|epdf)(?:\/|$))/i.test(path) || url.searchParams.has('pdf')) {
+        return { kind: 'link', url };
+      }
+      const id = parsePaperId(url.origin + path);
+      return id ? { kind: 'id', id } : { kind: 'link', url };
+    } catch {
+      return { kind: 'invalid' };
+    }
+  }
+  const ids = parsePaperIds(text);
+  if (ids.length > 1) return { kind: 'list', ids };
+  const id = ids[0] ?? parsePaperId(text);
+  return id ? { kind: 'id', id } : { kind: 'invalid' };
 }
 
 /** The Europe PMC search query for a parsed identifier. */

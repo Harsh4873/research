@@ -856,6 +856,7 @@ export interface JatsOverrides {
   pmcid?: string;
   doi?: string;
   sourceNote?: string;
+  pdfUrl?: string;
 }
 
 /** Convert a JATS full-text XML document into sectioned study markdown. */
@@ -976,7 +977,7 @@ export function jatsToMarkdown(xml: string, overrides: JatsOverrides = {}): Pape
   }
 
   const header = [
-    buildFrontMatter(meta, { source: overrides.sourceNote ?? 'Europe PMC full text (JATS)' }),
+    buildFrontMatter(meta, { source: overrides.sourceNote ?? 'Europe PMC full text (JATS)', pdfurl: overrides.pdfUrl }),
     `# ${meta.title}`,
     citationLine(meta),
   ];

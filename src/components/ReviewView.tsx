@@ -4,35 +4,25 @@ import {
   ArrowRight,
   BookOpen,
   BookOpenCheck,
-  Check,
-  Copy,
   Download,
-  FileDown,
-  Library,
   Loader2,
   Search,
-  Sigma,
-  Table2,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
 import type { AppData, StudyMaterial, StudySet } from '../model';
 import { masteryPercent } from '../lib/store';
-import { isPaperSet, paperFrontMatter, paperSubtitle } from '../lib/paper-set';
+import { isPaperSet, paperSubtitle } from '../lib/paper-set';
 import { findExistingPaper, searchPapers } from '../lib/paper-search';
-import { parsePaperIds } from '../lib/paper-id';
+import { parsePaperInput, type PaperId } from '../lib/paper-id';
 import { isReferenceFile } from '../lib/reference-file';
-import { copyText } from '../lib/clipboard';
 import type { PaperConversion } from '../lib/jats';
-import { parseMarkdown } from '../lib/markdown';
-import { buildPaperViews } from '../lib/paper-view';
 import type { SkimSection } from '../lib/paper-skim';
-import { LiveSkimList, SkimReport } from './PaperViews';
+import { LiveSkimList } from './PaperViews';
 
 export interface PaperDraft extends PaperConversion {
   fullText: boolean;
-  note: string;
   /** Kept when the import already has the file, so the reader can scroll it. */
   pdf?: ArrayBuffer;
 }
@@ -47,8 +37,8 @@ export type ImportStatus = (status: string, extras?: { sections?: SkimSection[] 
 interface ReviewViewProps {
   data: AppData;
   materialFor: (set: StudySet) => StudyMaterial;
-  onLookup: (query: string, onStatus: ImportStatus) => Promise<PaperDraft>;
-  onLookupMany: (text: string, onStatus: ImportStatus, signal?: AbortSignal) => Promise<BulkOutcome>;
+  onLookup: (source: PaperId | URL, onStatus: ImportStatus) => Promise<PaperDraft>;
+  onLookupMany: (ids: PaperId[], onStatus: ImportStatus, signal?: AbortSignal) => Promise<BulkOutcome>;
   onImportPdf: (file: File, onStatus: ImportStatus) => Promise<PaperDraft>;
   onReadReferenceFile: (file: File) => Promise<string>;
   onSave: (draft: PaperDraft) => void;
@@ -62,9 +52,7 @@ type Phase =
   | { kind: 'idle' }
   | { kind: 'working'; status: string; sections?: SkimSection[] }
   | { kind: 'error'; message: string }
-  | { kind: 'ready'; draft: PaperDraft }
-  | { kind: 'bulk'; outcome: BulkOutcome }
-  | { kind: 'have'; set: StudySet };
+  | { kind: 'bulk'; outcome: BulkOutcome };
 
 const EXAMPLES = [
   { label: 'PMID 23193287', value: '23193287' },
@@ -78,21 +66,26 @@ export function ReviewView(props: ReviewViewProps) {
   const [filter, setFilter] = useState('');
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
   const [dragOver, setDragOver] = useState(false);
-  const [copyNote, setCopyNote] = useState<'copied' | 'failed' | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const bulkCancelRef = useRef<AbortController | null>(null);
   const [bulkCancel, setBulkCancel] = useState<AbortController | null>(null);
 
-  useEffect(() => () => bulkCancelRef.current?.abort(), []);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      bulkCancelRef.current?.abort();
+    };
+  }, []);
 
   const papers = data.sets.filter((set) => isPaperSet(set.id));
   const busy = phase.kind === 'working';
-  const pendingCount = query.trim() ? parsePaperIds(query).length : 0;
+  const input = parsePaperInput(query);
   const matches = useMemo(() => searchPapers(data.sets, filter), [data.sets, filter]);
 
   const run = async (task: (onStatus: ImportStatus) => Promise<Phase>) => {
     setPhase({ kind: 'working', status: 'Starting…' });
-    setCopyNote(null);
     try {
       setPhase(
         await task((status, extras) => setPhase({ kind: 'working', status, sections: extras?.sections })),
@@ -106,44 +99,43 @@ export function ReviewView(props: ReviewViewProps) {
     }
   };
 
-  const runOne = (query: string) =>
-    run(async (onStatus) => ({ kind: 'ready', draft: await props.onLookup(query, onStatus) }));
-
-  const runMany = (text: string) => {
-    const controller = new AbortController();
-    bulkCancelRef.current = controller;
-    setBulkCancel(controller);
-    return run(async (onStatus) => {
-      try {
-        return { kind: 'bulk' as const, outcome: await props.onLookupMany(text, onStatus, controller.signal) };
-      } finally {
-        if (bulkCancelRef.current === controller) bulkCancelRef.current = null;
-        setBulkCancel((current) => (current === controller ? null : current));
-      }
+  const openImport = (load: (onStatus: ImportStatus) => Promise<PaperDraft>) =>
+    run(async (onStatus) => {
+      const draft = await load(onStatus);
+      if (mounted.current) props.onSave(draft);
+      return { kind: 'idle' };
     });
-  };
 
-  /** One identifier opens a preview; a list is fetched in bulk. */
   const importText = (text: string) => {
-    const ids = parsePaperIds(text);
-    // Looking up something already saved should open it, not fetch it again.
-    if (ids.length === 1) {
-      const existing = findExistingPaper(data.sets, ids[0]);
-      if (existing) {
-        setPhase({ kind: 'have', set: existing });
-        return;
-      }
-    }
-    if (ids.length === 0) {
-      setPhase({
-        kind: 'error',
-        message:
-          'No PMID, PMCID, or DOI found in that. Try 23193287, PMC3531190, or 10.1093/nar/gks1195 — or paste a whole reference list.',
+    const input = parsePaperInput(text);
+    if (input.kind === 'list') {
+      const controller = new AbortController();
+      bulkCancelRef.current = controller;
+      setBulkCancel(controller);
+      void run(async (onStatus) => {
+        try {
+          const outcome = await props.onLookupMany(input.ids, onStatus, controller.signal);
+          return { kind: 'bulk', outcome };
+        } finally {
+          if (bulkCancelRef.current === controller) bulkCancelRef.current = null;
+          setBulkCancel((current) => current === controller ? null : current);
+        }
       });
       return;
     }
-    if (ids.length === 1) void runOne(text.trim());
-    else void runMany(text);
+    if (input.kind === 'invalid') {
+      setPhase({ kind: 'error', message: 'Enter a PMID, PMCID, DOI, PubMed link, or direct PDF link.' });
+      return;
+    }
+    if (input.kind === 'id') {
+      const existing = findExistingPaper(data.sets, input.id);
+      if (existing) {
+        props.onOpen(existing);
+        return;
+      }
+    }
+    const source = input.kind === 'id' ? input.id : input.url;
+    void openImport((onStatus) => props.onLookup(source, onStatus));
   };
 
   const submit = (event: FormEvent) => {
@@ -155,14 +147,15 @@ export function ReviewView(props: ReviewViewProps) {
   const handleFile = (file: File) => {
     if (busy) return;
     if (/\.pdf$/i.test(file.name) || file.type === 'application/pdf') {
-      void run(async (onStatus) => ({ kind: 'ready', draft: await props.onImportPdf(file, onStatus) }));
+      void openImport((onStatus) => props.onImportPdf(file, onStatus));
       return;
     }
     if (isReferenceFile(file.name)) {
       void (async () => {
         setPhase({ kind: 'working', status: `Reading ${file.name}…` });
         try {
-          importText(await props.onReadReferenceFile(file));
+          const text = await props.onReadReferenceFile(file);
+          if (mounted.current) importText(text);
         } catch (error) {
           setPhase({ kind: 'error', message: (error as Error)?.message ?? `Could not read ${file.name}.` });
         }
@@ -179,30 +172,13 @@ export function ReviewView(props: ReviewViewProps) {
     if (file) handleFile(file);
   };
 
-  const draft = phase.kind === 'ready' ? phase.draft : null;
-  const draftViews = useMemo(
-    () => (draft ? buildPaperViews(parseMarkdown(draft.markdown), draft.meta.pmcid) : null),
-    [draft],
-  );
-
-  const downloadMarkdown = () => {
-    if (!draft) return;
-    const blob = new Blob([draft.markdown], { type: 'text/markdown' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${draft.meta.title.replace(/[^\w\d-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'paper'}.md`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
   return (
     <div className="review fade-in">
       <section className="review-hero">
         <h1 className="review-title">
           <BookOpen size={26} aria-hidden /> Papers
         </h1>
-        <p className="review-sub">PMID, DOI, or a PDF. Skim it by section as soon as the headings land.</p>
+        <p className="review-sub">Open a paper to read the original alongside its plain-English guide.</p>
       </section>
 
       <section className="review-import" aria-label="Import a paper">
@@ -220,15 +196,15 @@ export function ReviewView(props: ReviewViewProps) {
                   submit(event);
                 }
               }}
-              placeholder="PMID, PMCID, DOI, a PubMed link — or paste a whole list…"
-              aria-label="Paper identifiers"
+              placeholder="Paste a PDF link, PubMed link, DOI, or reference list…"
+              aria-label="Paper link or identifiers"
               disabled={busy}
               spellCheck={false}
             />
           </div>
           <button type="submit" className="btn btn-primary" disabled={busy || !query.trim()}>
             {busy ? <Loader2 size={16} aria-hidden className="spin" /> : <BookOpenCheck size={16} aria-hidden />}
-            {pendingCount > 1 ? `Fetch ${pendingCount} papers` : 'Fetch paper'}
+            {input.kind === 'list' ? `Fetch ${input.ids.length} papers` : 'Open paper'}
           </button>
         </form>
 
@@ -242,7 +218,7 @@ export function ReviewView(props: ReviewViewProps) {
               disabled={busy}
               onClick={() => {
                 setQuery(example.value);
-                void runOne(example.value);
+                importText(example.value);
               }}
             >
               {example.label}
@@ -263,7 +239,7 @@ export function ReviewView(props: ReviewViewProps) {
           <div>
             <strong>Drop a PDF, or a reference list.</strong>
             <span>
-              A PDF is read on this device; a <code>.docx</code>, <code>.txt</code>, or <code>.csv</code> list is
+              PDFs open on this device. A <code>.docx</code>, <code>.txt</code>, or <code>.csv</code> list is
               scanned for every PMID, PMCID, and DOI in it.{' '}
               <button type="button" className="link-btn" disabled={busy} onClick={() => fileInput.current?.click()}>
                 choose a file
@@ -301,34 +277,6 @@ export function ReviewView(props: ReviewViewProps) {
         {phase.kind === 'error' && (
           <div className="review-error fade-in" role="alert">
             <AlertTriangle size={16} aria-hidden /> {phase.message}
-          </div>
-        )}
-
-        {phase.kind === 'have' && (
-          <div className="review-result fade-in">
-            <div className="review-result-head">
-              <div>
-                <h2 className="review-result-title">{phase.set.title}</h2>
-                <p className="review-result-meta">{paperSubtitle(paperFrontMatter(phase.set.markdown))}</p>
-              </div>
-              <span className="review-badge review-badge-have">Already saved</span>
-            </div>
-            <p className="review-note">This paper is already in your library, so there was nothing to fetch.</p>
-            <div className="review-result-actions">
-              <button type="button" className="btn btn-primary" onClick={() => props.onOpen(phase.set)}>
-                Open it <ArrowRight size={16} aria-hidden />
-              </button>
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => {
-                  setPhase({ kind: 'idle' });
-                  setQuery('');
-                }}
-              >
-                Dismiss
-              </button>
-            </div>
           </div>
         )}
 
@@ -398,70 +346,6 @@ export function ReviewView(props: ReviewViewProps) {
           </div>
         )}
 
-        {draft && (
-          <div className="review-result fade-in">
-            <div className="review-result-head">
-              <div>
-                <h2 className="review-result-title">{draft.meta.title}</h2>
-                <p className="review-result-meta">
-                  {[draft.meta.journal, draft.meta.year, draft.meta.authors.slice(0, 3).join(', ')]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </p>
-              </div>
-              <span className={`review-badge ${draft.fullText ? 'review-badge-full' : 'review-badge-partial'}`}>
-                {draft.fullText ? 'Full text' : 'Abstract only'}
-              </span>
-            </div>
-
-            <p className="review-note">{draft.note}</p>
-
-            <div className="stat-chips">
-              <span className="meta-chip">{draft.counts.sections} sections</span>
-              <span className="meta-chip">
-                <Table2 size={13} aria-hidden /> {draft.counts.tables} tables
-              </span>
-              <span className="meta-chip">{draft.counts.figures} figures</span>
-              <span className="meta-chip">
-                <Sigma size={13} aria-hidden /> {draft.counts.equations} equations
-              </span>
-              <span className="meta-chip">{draft.counts.supplements} supplements</span>
-              {draft.counts.references > 0 && <span className="meta-chip">{draft.counts.references} references</span>}
-            </div>
-
-            {draftViews && (draftViews.skim.length > 0 || draftViews.brief.verdict) ? (
-              <div className="review-skim-preview">
-                <SkimReport views={draftViews} />
-              </div>
-            ) : null}
-
-            <details className="review-preview">
-              <summary>Preview the markdown</summary>
-              <pre>{draft.markdown.slice(0, 4000)}{draft.markdown.length > 4000 ? '\n…' : ''}</pre>
-            </details>
-
-            <div className="review-result-actions">
-              <button type="button" className="btn btn-primary" onClick={() => props.onSave(draft)}>
-                Open <ArrowRight size={16} aria-hidden />
-              </button>
-              <button
-                type="button"
-                className={`btn btn-sm ${copyNote === 'copied' ? 'btn-success' : ''}`}
-                onClick={async () => {
-                  const ok = await copyText(draft.markdown);
-                  setCopyNote(ok ? 'copied' : 'failed');
-                  window.setTimeout(() => setCopyNote(null), 2200);
-                }}
-              >
-                {copyNote === 'copied' ? <Check size={15} aria-hidden /> : <Copy size={15} aria-hidden />}
-                {copyNote === 'copied' ? 'Copied' : copyNote === 'failed' ? 'Could not copy' : 'Copy markdown'}
-              </button>
-              <button type="button" className="btn btn-sm" onClick={downloadMarkdown}>
-                <FileDown size={15} aria-hidden /> Download .md
-              </button>
-            </div>
-          </div>
-        )}
       </section>
 
       {papers.length > 0 && (
@@ -494,7 +378,7 @@ export function ReviewView(props: ReviewViewProps) {
           {matches.length === 0 ? (
             <div className="mode-empty">
               <p>Nothing in your library matches “{filter.trim()}”.</p>
-              {parsePaperIds(filter).length > 0 && (
+              {parsePaperInput(filter).kind !== 'invalid' && (
                 <button
                   type="button"
                   className="btn btn-primary"
