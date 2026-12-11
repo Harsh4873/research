@@ -2,6 +2,8 @@ import { useState, type ReactNode } from 'react';
 import { ImageOff } from 'lucide-react';
 import type { Inline } from '../model';
 import { normalizeKey } from '../lib/extract';
+import { BIO_ID_RE, bioIdHref, resolveHref } from '../lib/bio-links';
+import { openFigure } from './FigureLightbox';
 
 /** A link that leaves the app. The extra words are for the accessible name only. */
 export function NewTabLink({
@@ -43,16 +45,42 @@ function hrefFor(token: string): string | null {
   return null;
 }
 
+/** Gene, sequence, ontology, and data identifiers in a plain run. Case matters here. */
+function bioLink(text: string, keyPrefix: string): ReactNode[] {
+  const out: ReactNode[] = [];
+  let last = 0;
+  const re = new RegExp(BIO_ID_RE.source, 'g');
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(text))) {
+    const href = bioIdHref(match[0]);
+    if (!href) continue;
+    if (match.index > last) out.push(text.slice(last, match.index));
+    out.push(
+      <NewTabLink key={`${keyPrefix}-b${match.index}`} href={href} className="bio-link" title="Open in its database">
+        {match[0]}
+      </NewTabLink>,
+    );
+    last = match.index + match[0].length;
+  }
+  if (out.length === 0) return [text];
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}
+
 export function autoLink(text: string, keyPrefix: string): ReactNode[] {
   const out: ReactNode[] = [];
   let last = 0;
   let match: RegExpExecArray | null;
   const re = new RegExp(AUTO_LINK_RE.source, 'gi');
 
+  const plain = (from: number, to: number) => {
+    if (to > from) out.push(...bioLink(text.slice(from, to), `${keyPrefix}-${from}`));
+  };
+
   while ((match = re.exec(text))) {
     const href = hrefFor(match[0]);
     if (!href) continue;
-    if (match.index > last) out.push(text.slice(last, match.index));
+    plain(last, match.index);
     // Trailing punctuation belongs to the sentence, not the link.
     const trailing = match[0].match(/[.,;]+$/)?.[0] ?? '';
     const label = trailing ? match[0].slice(0, -trailing.length) : match[0];
@@ -64,9 +92,8 @@ export function autoLink(text: string, keyPrefix: string): ReactNode[] {
     if (trailing) out.push(trailing);
     last = match.index + match[0].length;
   }
-  if (out.length === 0) return [text];
-  if (last < text.length) out.push(text.slice(last));
-  return out;
+  plain(last, text.length);
+  return out.length === 0 ? [text] : out;
 }
 
 /**
@@ -74,7 +101,7 @@ export function autoLink(text: string, keyPrefix: string): ReactNode[] {
  * publishers move their artwork, so a figure that will not load degrades to the
  * link rather than to a broken image.
  */
-export function PaperImage({ src, alt }: { src: string; alt: string }) {
+export function PaperImage({ src, alt, caption }: { src: string; alt: string; caption?: string }) {
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
@@ -91,9 +118,18 @@ export function PaperImage({ src, alt }: { src: string; alt: string }) {
 
   return (
     <span className="figure-wrap" data-loaded={loaded}>
-      <NewTabLink href={src} title="Open the full-size image">
-        <img src={src} alt={alt} loading="lazy" onLoad={() => setLoaded(true)} onError={() => setFailed(true)} />
-      </NewTabLink>
+      <button type="button" className="figure-open" onClick={() => openFigure(src, caption || alt)} title="View this figure larger">
+        <img
+          src={src}
+          alt={alt}
+          loading="lazy"
+          data-figure=""
+          data-caption={caption || alt}
+          onLoad={() => setLoaded(true)}
+          onError={() => setFailed(true)}
+        />
+        <span className="sr-only">View this figure larger</span>
+      </button>
     </span>
   );
 }
@@ -115,12 +151,16 @@ export function InlineRuns({ runs, termKeys }: InlineRunsProps) {
             return <em key={i}>{autoLink(run.text, `i${i}`)}</em>;
           case 'code':
             return <code key={i}>{run.text}</code>;
-          case 'link':
+          case 'link': {
+            // Archives publish some targets without a scheme; resolve them or show plain text.
+            const href = resolveHref(run.href);
+            if (!href) return <span key={i}>{run.text}</span>;
             return (
-              <NewTabLink key={i} href={run.href}>
+              <NewTabLink key={i} href={href}>
                 {run.text}
               </NewTabLink>
             );
+          }
           case 'image':
             return <PaperImage key={i} src={run.href} alt={run.text} />;
           default:

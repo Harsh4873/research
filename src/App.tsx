@@ -24,6 +24,7 @@ import {
   writeActiveAccountId,
 } from './lib/store';
 import { recordBestMatch } from './lib/sync-core';
+import { FigureLightbox } from './components/FigureLightbox';
 import { SetShell } from './components/SetShell';
 import { SyncMenu } from './components/SyncMenu';
 import { ReviewView, type BulkOutcome, type ImportStatus, type PaperDraft } from './components/ReviewView';
@@ -63,7 +64,7 @@ function setSyncFlag(on: boolean) {
 }
 
 type Route =
-  | { view: 'review' }
+  | { view: 'review'; open?: string }
   | { view: 'set'; setId: string; mode: Mode };
 
 function parseHash(): Route {
@@ -73,6 +74,10 @@ function parseHash(): Route {
       ? (parts[2] as Mode)
       : 'explain';
     return { view: 'set', setId: parts[1], mode };
+  }
+  // A related-paper link: import (or find) the paper, then open it.
+  if (parts[0] === 'papers' && parts[1] === 'open' && parts[2]) {
+    return { view: 'review', open: decodeURIComponent(parts[2]) };
   }
   // Flashcards moved to harsh.bet/quizlet/; old hashes land on papers.
   return { view: 'review' };
@@ -722,6 +727,8 @@ export default function App() {
             onOpen={(set) => navigate(`/set/${set.id}/explain`)}
             onDelete={removeSet}
             onExport={exportSet}
+            autoOpen={route.view === 'review' ? route.open : undefined}
+            onAutoOpened={() => window.location.replace('#/papers')}
           />
         )}
       </main>
@@ -729,6 +736,7 @@ export default function App() {
       <footer className="app-footer">
         Papers stay on this device. Turn on Sync only if you want them on your other devices.
       </footer>
+      <FigureLightbox />
     </div>
   );
 }

@@ -9,12 +9,14 @@ import {
   ExternalLink,
   FileUp,
   Pencil,
+  BookMarked,
   Quote,
   RefreshCw,
   Search,
   Table2,
   Trash2,
   Zap,
+  Network,
 } from 'lucide-react';
 import type { Mode, StudyMaterial, StudySet } from '../model';
 import { paperSubtitle } from '../lib/paper-set';
@@ -25,6 +27,9 @@ import { ClaimsView, DataView, FindView, SkimView } from './PaperViews';
 import { ArticlePane, type PdfLoadStatus } from './ArticlePane';
 import { NewTabLink } from './Inline';
 import { PdfPane, type LocateRequest } from './PdfPane';
+import { PdfEmbed, pdfSources } from './PdfEmbed';
+import { CitePanel } from './CitePanel';
+import { RelatedView } from './RelatedView';
 
 const TABS: { mode: Mode; label: string; icon: typeof BookOpen }[] = [
   { mode: 'explain', label: 'Explain', icon: NotebookPen },
@@ -33,6 +38,7 @@ const TABS: { mode: Mode; label: string; icon: typeof BookOpen }[] = [
   { mode: 'data', label: 'Data', icon: Table2 },
   { mode: 'claims', label: 'Claims', icon: Quote },
   { mode: 'find', label: 'Find', icon: Search },
+  { mode: 'related', label: 'Related', icon: Network },
 ];
 
 export function PaperReader({
@@ -79,6 +85,7 @@ export function PaperReader({
   const format = preferredFormat === 'auto' ? (pdfStatus === 'ready' && pdfBytes ? 'pdf' : 'text') : preferredFormat;
   const docRef = useRef<HTMLElement>(null);
   const [highlight, setHighlight] = useState<GuidePassage | null>(null);
+  const [citing, setCiting] = useState(false);
   const [selected, setSelected] = useState<GuidePassage | null>(null);
 
   useEffect(() => {
@@ -103,6 +110,7 @@ export function PaperReader({
   const subtitle = paperSubtitle(front);
   const publisherPdf = front.pdfurl && /^https:\/\//i.test(front.pdfurl) ? front.pdfurl :
     front.pmcid && /^PMC\d+$/i.test(front.pmcid) ? `https://europepmc.org/articles/${front.pmcid}?pdf=render` : undefined;
+  const embedSources = pdfSources(front);
   const active = TABS.some((tab) => tab.mode === mode) ? mode : 'explain';
   const abstractOnly = /PubMed abstract/i.test(front.source ?? '');
   const refreshTitle = abstractOnly
@@ -158,6 +166,14 @@ export function PaperReader({
         </div>
         {showPdf ? (
           <PdfPane bytes={pdfBytes} locate={locate} />
+        ) : format === 'pdf' && (pdfStatus === 'error' || pdfStatus === 'missing') && embedSources.length > 0 ? (
+          <PdfEmbed
+            sources={embedSources}
+            status={pdfStatus}
+            onAddPdf={() => fileRef.current?.click()}
+            onReadText={() => chooseFormat('text')}
+            onRetry={onRetryPdf}
+          />
         ) : format === 'pdf' ? (
           <div className="doc-status">
             <p>
@@ -200,6 +216,16 @@ export function PaperReader({
               <ArrowLeft size={16} aria-hidden /> {backLabel}
             </button>
             <div className="set-actions">
+              <button
+                type="button"
+                className={`icon-btn ${citing ? 'icon-btn-on' : ''}`}
+                title="Cite this paper"
+                aria-label="Cite this paper"
+                aria-expanded={citing}
+                onClick={() => setCiting((value) => !value)}
+              >
+                <BookMarked size={16} aria-hidden />
+              </button>
               <button
                 type="button"
                 className="icon-btn"
@@ -296,6 +322,21 @@ export function PaperReader({
           />
         </div>
 
+        {citing && (
+          <CitePanel
+            fields={{
+              title: front.title || set.title,
+              authors: front.authors,
+              journal: front.journal,
+              year: front.year,
+              doi: front.doi,
+              pmid: front.pmid,
+              pmcid: front.pmcid,
+            }}
+            onClose={() => setCiting(false)}
+          />
+        )}
+
         {refreshNote && (
           <div className="refresh-note" role="status">
             {refreshNote}
@@ -376,6 +417,7 @@ export function PaperReader({
           {active === 'data' && <DataView doc={material.doc} pmcid={front.pmcid} setId={set.id} onLocate={jump} />}
           {active === 'claims' && <ClaimsView doc={material.doc} pmcid={front.pmcid} setId={set.id} onLocate={jump} />}
           {active === 'find' && <FindView doc={material.doc} setId={set.id} onLocate={jump} />}
+          {active === 'related' && <RelatedView pmid={front.pmid} doi={front.doi} />}
           {active === 'skim' && <SkimView doc={material.doc} pmcid={front.pmcid} setId={set.id} onLocate={jump} />}
         </div>
       </aside>

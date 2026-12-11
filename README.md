@@ -25,7 +25,14 @@ Turning on Sync keeps papers on every signed-in device (phone and laptop).
   - **Data** — every supplementary file (linked straight to its download), table, figure (artwork and caption, or a link when it cannot be shown), equation, and data-availability statement in one place.
   - **Claims** — the sentences where the authors say what they found, filtered by findings / conclusions / quantified results.
   - **Find** — instant search across the paper, plus a Numbers mode listing every effect size, p-value, percentage, and count with its sentence.
-  - **Skim** — the paper in one pass (what was asked, what they did, what they found, what to watch for), then a section-by-section gist that prefers findings and numbers over the first sentence. Dropped PDFs stream these cards as headings appear.
+  - **Skim** — the paper in one pass (what was asked, what they did, what they found, what to watch for), a **Study at a glance** panel (design, sample sizes, organisms, methods, and statistics, each tied to the sentence it came from), a strip of the paper's figures, then a section-by-section gist that prefers findings and numbers over the first sentence. **Download synthesis** saves all of it as one Markdown file. Dropped PDFs stream these cards as headings appear.
+  - **Related** — PubMed's similar articles, the papers that cite this one, and its reference list, each with **Open here** to pull that paper into the library.
+- **Figures open full screen.** Any figure opens in a viewer with zoom, arrow-key stepping through the paper's other figures, and its caption.
+- **The original PDF, even when it can't be downloaded.** When the app cannot fetch the PDF bytes itself (a publisher or archive refuses), **Original PDF** shows the published PDF from the publisher, Europe PMC, or PubMed Central in the browser's own viewer, so figures and layout appear as printed.
+- **Database ids are links.** GO terms, RefSeq and GenBank accessions, *M. tuberculosis* locus tags, EC numbers, PDB and UniProt ids, KEGG entries, SRA/BioProject/BioSample/GEO accessions, Pfam, InterPro, ChEBI, and HGNC ids open in their own databases, and bare `www.` or `ftp://` links in articles resolve to working addresses.
+- **Tables read cleanly.** Group-label rows span the table instead of repeating in every cell, empty rows are dropped, and any table saves as CSV.
+- **Cite** any paper as APA, BibTeX, or RIS, to copy or save for a reference manager.
+- **Article text has an outline.** A sticky bar jumps to any section and shows how far through the paper you are.
 - Papers still sync and export like any other set. Exam flashcards live in Quizlet.
 
 ## Connect TAMU AI

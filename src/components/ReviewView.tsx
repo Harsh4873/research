@@ -46,6 +46,9 @@ interface ReviewViewProps {
   onOpen: (set: StudySet) => void;
   onDelete: (set: StudySet) => void;
   onExport: (set: StudySet) => void;
+  /** A paper id to look up as soon as the page opens, from a related-paper link. */
+  autoOpen?: string;
+  onAutoOpened?: () => void;
 }
 
 type Phase =
@@ -137,6 +140,17 @@ export function ReviewView(props: ReviewViewProps) {
     const source = input.kind === 'id' ? input.id : input.url;
     void openImport((onStatus) => props.onLookup(source, onStatus));
   };
+
+  // A related-paper link lands here with the paper to open.
+  useEffect(() => {
+    const id = props.autoOpen;
+    if (!id) return;
+    props.onAutoOpened?.();
+    setQuery(id);
+    importText(id);
+    // Run once per link, not when the handlers change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.autoOpen]);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
