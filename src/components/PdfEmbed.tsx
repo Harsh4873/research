@@ -1,27 +1,37 @@
-import { useState } from 'react';
-import { ExternalLink } from 'lucide-react';
+import { Download, ExternalLink, FileText, RefreshCw, Upload } from 'lucide-react';
 import type { PdfLoadStatus } from './ArticlePane';
 
 export interface PdfSource {
   label: string;
   url: string;
+  note: string;
 }
 
-/** Where the open-access PDF of a paper can be read, best first. */
+/**
+ * Where the open-access PDF of a paper can be read, best first. Europe PMC
+ * leads because it serves the archived PDF straight to the browser; the
+ * publisher and PubMed Central often send a cookie or bot wall instead.
+ */
 export function pdfSources(front: Record<string, string | undefined>): PdfSource[] {
   const out: PdfSource[] = [];
   const pmcid = front.pmcid && /^PMC\d+$/i.test(front.pmcid) ? front.pmcid.toUpperCase() : undefined;
-  if (front.pdfurl && /^https:\/\//i.test(front.pdfurl)) out.push({ label: 'Publisher', url: front.pdfurl });
   if (pmcid) {
-    out.push({ label: 'Europe PMC', url: `https://europepmc.org/articles/${pmcid}?pdf=render` });
-    out.push({ label: 'PubMed Central', url: `https://pmc.ncbi.nlm.nih.gov/articles/${pmcid}/pdf/` });
+    out.push({ label: 'Europe PMC', url: `https://europepmc.org/articles/${pmcid}?pdf=render`, note: 'Archived copy, opens directly' });
+  }
+  if (front.pdfurl && /^https:\/\//i.test(front.pdfurl)) {
+    out.push({ label: 'Publisher', url: front.pdfurl, note: 'The journal’s own file' });
+  }
+  if (pmcid) {
+    out.push({ label: 'PubMed Central', url: `https://pmc.ncbi.nlm.nih.gov/articles/${pmcid}/pdf/`, note: 'NCBI’s copy' });
   }
   return out.filter((source, index) => out.findIndex((other) => other.url === source.url) === index);
 }
 
 /**
- * The browser's own PDF viewer, for when the app cannot download the PDF to
- * read it itself. Figures, tables, and layout show exactly as published.
+ * Shown when the app cannot download the PDF itself. Journals and archives
+ * refuse to be framed inside another site, so the honest path is one click
+ * to the published PDF in a new tab, or dropping the downloaded file here,
+ * which brings back the in-app viewer with figures, search, and highlights.
  */
 export function PdfEmbed({
   sources,
@@ -36,47 +46,49 @@ export function PdfEmbed({
   onReadText: () => void;
   onRetry?: () => void;
 }) {
-  const [pick, setPick] = useState(0);
-  const source = sources[Math.min(pick, sources.length - 1)];
+  const [first, ...rest] = sources;
+  if (!first) return null;
 
   return (
     <div className="pdf-embed">
-      <div className="pdf-embed-bar">
-        <span className="pdf-embed-note">
-          {status === 'loading' ? 'Opening the PDF here while it downloads.' : 'Showing the published PDF from its source.'}
-        </span>
-        {sources.length > 1 && (
-          <div className="cite-tabs" role="group" aria-label="PDF source">
-            {sources.map((item, index) => (
-              <button
-                key={item.url}
-                type="button"
-                className={index === pick ? 'reader-switch-on' : ''}
-                aria-pressed={index === pick}
-                onClick={() => setPick(index)}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-        )}
-        <a className="btn btn-sm btn-ghost" href={source.url} target="_blank" rel="noreferrer noopener">
-          Open in a new tab <ExternalLink size={12} aria-hidden />
+      <div className="pdf-embed-card">
+        <FileText size={28} aria-hidden className="pdf-embed-icon" />
+        <h3>The published PDF</h3>
+        <p className="pdf-embed-note">
+          {status === 'loading'
+            ? 'Still downloading the PDF. You can open the published copy now.'
+            : 'The download into the app did not go through. The published copy, with every figure and table as printed, is one click away.'}
+        </p>
+        <a className="btn btn-primary" href={first.url} target="_blank" rel="noreferrer noopener">
+          Open the PDF from {first.label} <ExternalLink size={14} aria-hidden />
         </a>
+        {rest.length > 0 && (
+          <ul className="pdf-embed-sources" aria-label="Other copies">
+            {rest.map((item) => (
+              <li key={item.url}>
+                <a href={item.url} target="_blank" rel="noreferrer noopener">
+                  {item.label} <ExternalLink size={12} aria-hidden />
+                </a>
+                <span>{item.note}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="pdf-embed-actions">
+          <button type="button" className="btn btn-sm" onClick={onAddPdf}>
+            <Upload size={14} aria-hidden /> Add the downloaded PDF
+          </button>
+          {status === 'error' && onRetry ? (
+            <button type="button" className="btn btn-sm btn-ghost" onClick={onRetry}>
+              <RefreshCw size={14} aria-hidden /> Try the download again
+            </button>
+          ) : null}
+          <button type="button" className="btn btn-sm btn-ghost" onClick={onReadText}>
+            <Download size={14} aria-hidden /> Read the text here
+          </button>
+        </div>
+        <p className="pdf-embed-foot">Adding the file brings the in-app viewer back, with figures, search, and highlights.</p>
       </div>
-      <iframe key={source.url} className="pdf-embed-frame" src={source.url} title={`PDF from ${source.label}`} referrerPolicy="no-referrer" />
-      <p className="pdf-embed-foot">
-        Blank or blocked? Try another source above, or{' '}
-        <a href={source.url} target="_blank" rel="noreferrer noopener">open it in a new tab</a>.{' '}
-        <button type="button" className="link-btn" onClick={onAddPdf}>Add a PDF</button>{' · '}
-        <button type="button" className="link-btn" onClick={onReadText}>Read the text</button>
-        {status === 'error' && onRetry ? (
-          <>
-            {' · '}
-            <button type="button" className="link-btn" onClick={onRetry}>Try the download again</button>
-          </>
-        ) : null}
-      </p>
     </div>
   );
 }
