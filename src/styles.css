@@ -222,6 +222,11 @@ button {
   padding: 18px 16px calc(26px + env(safe-area-inset-bottom));
 }
 
+.app-footer a {
+  color: var(--muted);
+  text-underline-offset: 2px;
+}
+
 .notice {
   background: var(--amber-soft);
   color: var(--amber);

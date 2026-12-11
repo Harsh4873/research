@@ -735,6 +735,8 @@ export default function App() {
 
       <footer className="app-footer">
         Papers stay on this device. Turn on Sync only if you want them on your other devices.
+        {' · '}
+        <a href={`${import.meta.env.BASE_URL}documentation/`}>Docs</a>
       </footer>
       <FigureLightbox />
     </div>
