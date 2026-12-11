@@ -99,12 +99,12 @@ describe('data view extraction', () => {
     expect(views.availability[0].text).toContain('PRJNA123456');
   });
 
-  it('links supplementary files to their PMC location', () => {
+  it('links supplementary files to the PMC open-data copy', () => {
     expect(views.supplements).toHaveLength(2);
     expect(views.supplements[0].name).toBe('S1 Table');
     expect(views.supplements[0].file).toBe('study-s01-table.xlsx');
     expect(views.supplements[0].href).toBe(
-      'https://www.ncbi.nlm.nih.gov/pmc/articles/PMC123456/bin/study-s01-table.xlsx',
+      'https://pmc-oa-opendata.s3.amazonaws.com/PMC123456.1/study-s01-table.xlsx',
     );
   });
 });

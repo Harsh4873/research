@@ -12,6 +12,7 @@ import {
 import { skipFromSkim } from './section-split';
 
 import { studyAtAGlance, type StudyGlance } from './synthesis';
+import { openDataFileUrl } from './figure-src';
 export { NUMBER_RE, findNumbers, splitSentences, summarizeSection, buildPaperBrief };
 export type { PaperBrief, SkimSection };
 
@@ -137,8 +138,8 @@ export function parseSupplementLine(line: string, pmcid?: string): SupplementIte
   const item: SupplementItem = { name, description };
   if (file) {
     item.file = file;
-    // PMC serves article supplements from a predictable path.
-    if (pmcid) item.href = `https://www.ncbi.nlm.nih.gov/pmc/articles/${pmcid}/bin/${encodeURIComponent(file)}`;
+    // PMC's open-data bucket keeps article supplements under a predictable key.
+    if (pmcid) item.href = openDataFileUrl(pmcid, file);
     else if (/^https?:\/\//i.test(file)) item.href = file;
   }
   return item;

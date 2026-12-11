@@ -4,7 +4,7 @@ import { pdfSources } from '../src/components/PdfEmbed';
 describe('pdfSources', () => {
   it('puts the Europe PMC copy first, then the publisher, then PubMed Central', () => {
     const list = pdfSources({ pmcid: 'pmc123', pdfurl: 'https://journal.example/paper.pdf' });
-    expect(list.map((item) => item.label)).toEqual(['Europe PMC', 'Publisher', 'PubMed Central']);
+    expect(list.map((item) => item.label)).toEqual(['Europe PMC', 'Publisher', 'PubMed Central', 'PMC open data']);
     expect(list[0].url).toBe('https://europepmc.org/articles/PMC123?pdf=render');
   });
 

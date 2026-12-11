@@ -37,7 +37,7 @@ import { glanceIsEmpty, synthesisMarkdown, type GlanceItem } from '../lib/synthe
 import { openFigure } from './FigureLightbox';
 import { copyText } from '../lib/clipboard';
 import { scrollInPane } from '../lib/scroll';
-import { NewTabLink, PaperImage } from './Inline';
+import { FigureThumbImage, NewTabLink, PaperImage } from './Inline';
 import { DocTable } from './DocTable';
 import { safeFileName, tableToCsv } from '../lib/table-tools';
 
@@ -811,10 +811,13 @@ export function SkimReport({
                 key={figure.image}
                 type="button"
                 className="figure-thumb"
-                onClick={() => openFigure(figure.image!, `${figure.label}. ${figure.caption}`.trim())}
+                onClick={(event) => openFigure(
+                  event.currentTarget.querySelector('img')?.getAttribute('src') ?? figure.image!,
+                  `${figure.label}. ${figure.caption}`.trim(),
+                )}
                 title={figure.caption || figure.label}
               >
-                <img src={figure.image} alt={figure.label} loading="lazy" data-figure="" data-caption={`${figure.label}. ${figure.caption}`.trim()} />
+                <FigureThumbImage src={figure.image!} alt={figure.label} caption={`${figure.label}. ${figure.caption}`.trim()} />
                 <span>{figure.label}</span>
               </button>
             ))}
