@@ -162,8 +162,8 @@ export interface SyncStatus {
 
 /** Recall studies a set; Review reads a paper. Each has its own tabs. */
 export const STUDY_MODES = ['notes', 'cards', 'quiz', 'blanks', 'match'] as const;
-export const PAPER_MODES = ['explain', 'notes', 'data', 'claims', 'find', 'skim'] as const;
-export const MODES = [...STUDY_MODES, 'explain', 'data', 'claims', 'find', 'skim'] as const;
+export const PAPER_MODES = ['explain', 'notes', 'data', 'claims', 'find', 'skim', 'related'] as const;
+export const MODES = [...STUDY_MODES, 'explain', 'data', 'claims', 'find', 'skim', 'related'] as const;
 export type Mode = (typeof MODES)[number];
 export type StudyMode = (typeof STUDY_MODES)[number];
 export type PaperMode = (typeof PAPER_MODES)[number];

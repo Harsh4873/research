@@ -61,8 +61,9 @@ PDF file           ─→ lib/pdf-import.ts   PDF.js text runs (lazy-loaded)
 - **Claims** — sentences are scored against authorial-claim patterns (`we found`, `our results suggest`, `taken together`), boosted by the numbers they contain and penalised for hedging, then classified as finding / conclusion / quantified.
 - **Find** — a linear scan over blocks returning match ranges for highlighting, plus a numbers mode built on a measurement-shaped regex (p-values, effect sizes, percentages, units, ratios) that deliberately skips bare small integers, plain years, and digits belonging to identifiers.
 - **Skim** — a paper-level brief (asked / did / found / caveat) plus per-section gists. Sentences are scored (findings and numbers beat “this paper is organized”), apparatus headings are dropped, and PDF imports stream the same cards as pages are read.
+- **Study at a glance** — `src/lib/synthesis.ts` reads design, sample sizes, organisms, methods, and statistics from the study sections with fixed patterns, keeps the first sentence behind each label as evidence, and writes the downloadable Markdown synthesis.
 
-`SetShell` picks its tab set from the set id: `paper-` sets get Explain / Skim / Notes / Data / Claims / Find, everything else keeps the study modes. A paper with no mode in the hash opens on Explain. `components/Inline.tsx` turns DOIs, PMIDs, PMC ids, and bare URLs written as plain text into links, so existing sets gain clickable identifiers without being re-imported.
+`SetShell` picks its tab set from the set id: `paper-` sets get Explain / Skim / Notes / Data / Claims / Find / Related, everything else keeps the study modes. A paper with no mode in the hash opens on Explain. `components/Inline.tsx` turns DOIs, PMIDs, PMC ids, and bare URLs written as plain text into links, so existing sets gain clickable identifiers without being re-imported.
 
 ## Naming
 
@@ -85,3 +86,12 @@ Sync is optional and lazy: `src/lib/cloud.ts` (and the Firebase SDK with it) is 
 ## Testing
 
 Vitest (Node environment) covers the parser, extraction heuristics, question building, answer checking, and storage round-trips. `npm run build` type-checks then produces `dist/`, which the Pages workflow verifies before deploying.
+
+### Reader extras
+
+- `src/lib/related.ts` asks NCBI E-utilities (`elink` with `cmd=neighbor`, then one `esummary`) for similar, citing, and cited papers; E-utilities answers browsers directly. `#/papers/open/<pmid>` imports or reopens a paper from those lists.
+- `src/lib/bio-links.ts` maps database identifiers to their home pages and repairs relative-looking links from JATS (`www.…`, `ftp://…`, bare accessions).
+- `src/lib/table-tools.ts` turns repeated group labels into spanning rows and writes CSV; `components/DocTable.tsx` is the one table renderer.
+- `src/lib/cite.ts` builds APA, BibTeX, and RIS from the paper's front matter.
+- `components/PdfEmbed.tsx` shows the open-access PDF in the browser's viewer when the bytes could not be fetched; `components/FigureLightbox.tsx` is the full-screen figure viewer that every paper image opens.
+

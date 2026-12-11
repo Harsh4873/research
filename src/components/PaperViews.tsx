@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowUpRight,
+  Microscope,
+  FileDown,
   Check,
   Copy,
   Database,
+  Download,
   ExternalLink,
   FileSpreadsheet,
   Hash,
@@ -18,7 +21,7 @@ import {
   AlertTriangle,
   X,
 } from 'lucide-react';
-import type { ParsedDoc, TableBlock } from '../model';
+import type { ParsedDoc } from '../model';
 import {
   buildPaperViews,
   collectNumbers,
@@ -30,9 +33,13 @@ import {
   type SkimSection,
 } from '../lib/paper-view';
 import { briefIsEmpty } from '../lib/paper-skim';
+import { glanceIsEmpty, synthesisMarkdown, type GlanceItem } from '../lib/synthesis';
+import { openFigure } from './FigureLightbox';
 import { copyText } from '../lib/clipboard';
 import { scrollInPane } from '../lib/scroll';
 import { NewTabLink, PaperImage } from './Inline';
+import { DocTable } from './DocTable';
+import { safeFileName, tableToCsv } from '../lib/table-tools';
 
 function jumpToNotes(setId: string, headingId?: string) {
   window.location.hash = `/set/${setId}/notes`;
@@ -43,35 +50,20 @@ function jumpToNotes(setId: string, headingId?: string) {
   }, 120);
 }
 
+/** Save text as a file on this device. */
+export function downloadText(text: string, name: string, type = 'text/plain') {
+  const url = URL.createObjectURL(new Blob([text], { type: `${type};charset=utf-8` }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 /** Scroll a section that is already on this page. Hash URLs are the router. */
 function scrollToId(id: string) {
   const node = document.getElementById(id);
   if (node) scrollInPane(node, 'start');
-}
-
-function DocTable({ block }: { block: TableBlock }) {
-  return (
-    <div className="table-scroll" tabIndex={0} aria-label="Table">
-      <table className="doc-table">
-        <thead>
-          <tr>
-            {block.header.map((cell, i) => (
-              <th key={i}>{cell}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {block.rows.map((row, i) => (
-            <tr key={i}>
-              {row.map((cell, j) => (
-                <td key={j}>{cell}</td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
 }
 
 function Passage({
@@ -216,10 +208,19 @@ export function DataView({
               )}
               <div className="data-actions">
                 {table.block ? (
-                  <CopyButton
-                    label="Copy as TSV"
-                    text={[table.block.header, ...table.block.rows].map((row) => row.join('\t')).join('\n')}
-                  />
+                  <>
+                    <CopyButton
+                      label="Copy as TSV"
+                      text={[table.block.header, ...table.block.rows].map((row) => row.join('\t')).join('\n')}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => table.block && downloadText(tableToCsv(table.block.header, table.block.rows), `${safeFileName(table.label)}.csv`, 'text/csv')}
+                    >
+                      <Download size={14} aria-hidden /> CSV
+                    </button>
+                  </>
                 ) : null}
                 {onLocate ? null : (
                   <button type="button" className="btn btn-ghost btn-sm" onClick={() => jumpToNotes(setId)}>
@@ -241,7 +242,7 @@ export function DataView({
             {figures.map((figure, i) => (
               <div key={i} className="figure-card">
                 <div className="figure-label">{figure.label}</div>
-                {figure.image ? <PaperImage src={figure.image} alt={figure.label} /> : null}
+                {figure.image ? <PaperImage src={figure.image} alt={figure.label} caption={`${figure.label}. ${figure.caption}`.trim()} /> : null}
                 <p className="figure-caption">
                   <Passage text={figure.caption || figure.label} onLocate={onLocate}>
                     {figure.caption || 'No caption was published with this figure.'}
@@ -631,21 +632,77 @@ function SkimSectionCard({
   );
 }
 
+const GLANCE_ROWS: Array<{ key: keyof PaperViews['glance']; label: string }> = [
+  { key: 'design', label: 'Design' },
+  { key: 'samples', label: 'Sample' },
+  { key: 'organisms', label: 'Organisms' },
+  { key: 'methods', label: 'Methods' },
+  { key: 'stats', label: 'Statistics' },
+];
+
+function GlanceChip({ item, onLocate }: { item: GlanceItem; onLocate?: (quote: string) => void }) {
+  const label = (
+    <>
+      {item.label}
+      {item.count > 1 && <span className="glance-count">×{item.count}</span>}
+    </>
+  );
+  if (!onLocate) {
+    return (
+      <span className="glance-chip" title={item.evidence}>
+        {label}
+      </span>
+    );
+  }
+  return (
+    <button type="button" className="glance-chip" title={`${item.evidence}\n\nShow this in the paper`} onClick={() => onLocate(item.evidence)}>
+      {label}
+    </button>
+  );
+}
+
 /** Shared skim report: import preview and the Skim tab. */
 export function SkimReport({
   views,
   onOpenSection,
   onLocate,
+  title,
+  citation,
+  link,
 }: {
   views: PaperViews;
   onOpenSection?: (headingId: string) => void;
   onLocate?: (quote: string) => void;
+  title?: string;
+  citation?: string;
+  link?: string;
 }) {
   const sections = views.skim.filter((section) => section.gist || section.numbers.length > 0);
   const { brief } = views;
   const topClaims = views.claims.filter((claim) => claim.kind === 'finding' || claim.kind === 'conclusion').slice(0, 4);
 
-  if (sections.length === 0 && briefIsEmpty(brief)) {
+  const glance = views.glance;
+  const keyFigures = views.figures.filter((figure) => figure.image).slice(0, 8);
+  const keyNumbers = sections
+    .flatMap((section) => section.numbers.map((value) => ({ value, text: `${section.title}: ${section.gist}` })))
+    .slice(0, 12);
+
+  const saveSynthesis = () => {
+    const markdown = synthesisMarkdown({
+      title: title || 'Paper synthesis',
+      citation,
+      link,
+      brief,
+      glance,
+      claims: topClaims.map((claim) => claim.text),
+      numbers: keyNumbers,
+      sections,
+      figures: views.figures.map((figure) => ({ label: figure.label, caption: figure.caption, image: figure.image })),
+    });
+    downloadText(markdown, `${safeFileName(title || 'paper')} synthesis.md`, 'text/markdown');
+  };
+
+  if (sections.length === 0 && briefIsEmpty(brief) && glanceIsEmpty(glance)) {
     return (
       <div className="mode-empty">
         <p>This paper is too short to skim — read it on the Notes tab.</p>
@@ -655,6 +712,11 @@ export function SkimReport({
 
   return (
     <div className="skim-report">
+      <div className="skim-toolbar">
+        <button type="button" className="btn btn-sm btn-ghost" onClick={saveSynthesis} title="Save the brief, study design, claims, figures, and section summaries as one Markdown file">
+          <FileDown size={14} aria-hidden /> Download synthesis
+        </button>
+      </div>
       {!briefIsEmpty(brief) && (
         <section className="pane-section skim-brief">
           <div className="skim-brief-head">
@@ -713,6 +775,49 @@ export function SkimReport({
                 </p>
               </div>
             )}
+          </div>
+        </section>
+      )}
+
+      {!glanceIsEmpty(glance) && (
+        <section className="pane-section skim-glance">
+          <h2 className="pane-title">
+            <Microscope size={18} aria-hidden /> Study at a glance
+          </h2>
+          <dl className="glance-grid">
+            {GLANCE_ROWS.filter((row) => glance[row.key].length > 0).map((row) => (
+              <div key={row.key} className="glance-row">
+                <dt>{row.label}</dt>
+                <dd>
+                  {glance[row.key].map((item) => (
+                    <GlanceChip key={item.label} item={item} onLocate={onLocate} />
+                  ))}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <p className="pane-note">Read from the paper's own words. {onLocate ? 'Tap a label to see the sentence it came from.' : 'Hover a label to see the sentence it came from.'}</p>
+        </section>
+      )}
+
+      {keyFigures.length > 0 && (
+        <section className="pane-section">
+          <h2 className="pane-title">
+            <Image size={18} aria-hidden /> Figures
+          </h2>
+          <div className="figure-strip">
+            {keyFigures.map((figure) => (
+              <button
+                key={figure.image}
+                type="button"
+                className="figure-thumb"
+                onClick={() => openFigure(figure.image!, `${figure.label}. ${figure.caption}`.trim())}
+                title={figure.caption || figure.label}
+              >
+                <img src={figure.image} alt={figure.label} loading="lazy" data-figure="" data-caption={`${figure.label}. ${figure.caption}`.trim()} />
+                <span>{figure.label}</span>
+              </button>
+            ))}
           </div>
         </section>
       )}
@@ -791,10 +896,16 @@ export function SkimView({
   onLocate?: (quote: string) => void;
 }) {
   const views = useMemo(() => buildPaperViews(doc, pmcid), [doc, pmcid]);
+  const meta = doc.meta ?? {};
+  const citation = [meta.authors, meta.journal, meta.year && `(${meta.year})`].filter(Boolean).join('. ');
+  const link = meta.doi ? `https://doi.org/${meta.doi}` : pmcid ? `https://pmc.ncbi.nlm.nih.gov/articles/${pmcid}/` : undefined;
   return (
     <div className="paper-pane fade-in">
       <SkimReport
         views={views}
+        title={meta.title || doc.title}
+        citation={citation || undefined}
+        link={link}
         onLocate={onLocate}
         onOpenSection={onLocate ? undefined : (headingId) => jumpToNotes(setId, headingId)}
       />

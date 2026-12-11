@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type DragEvent } from 'react';
-import { FileUp } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { FileUp, ListTree } from 'lucide-react';
 import type { Block, ListBlock, ParsedDoc } from '../model';
 import { findQuotePage } from '../lib/locate-quote';
 import { scrollInPane } from '../lib/scroll';
 import { InlineRuns } from './Inline';
+import { DocTable } from './DocTable';
 import type { LocateRequest } from './PdfPane';
 
 export type PdfLoadStatus = 'loading' | 'checking' | 'ready' | 'missing' | 'error';
@@ -63,28 +64,7 @@ function ArticleBlock({ block }: { block: Block }) {
       );
     }
     case 'table':
-      return (
-        <div className="table-scroll" tabIndex={0} aria-label="Table">
-          <table className="doc-table">
-            <thead>
-              <tr>
-                {block.header.map((cell, index) => (
-                  <th key={index}>{cell}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {block.rows.map((row, index) => (
-                <tr key={index}>
-                  {row.map((cell, cellIndex) => (
-                    <td key={cellIndex}>{cell}</td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      );
+      return <DocTable block={block} />;
     case 'quote':
       return (
         <blockquote>
@@ -120,6 +100,47 @@ export function ArticlePane({
   onRetry?: () => void;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
+  const paneRef = useRef<HTMLDivElement>(null);
+  const [progress, setProgress] = useState(0);
+  const [current, setCurrent] = useState(-1);
+  const outline = useMemo(
+    () =>
+      doc.blocks.flatMap((block, index) =>
+        block.type === 'heading' && block.depth >= 2 && block.depth <= 3 && block.text.trim()
+          ? [{ index, title: block.text.trim(), depth: block.depth }]
+          : [],
+      ),
+    [doc],
+  );
+
+  useEffect(() => {
+    const pane = paneRef.current;
+    if (!pane) return;
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      const room = pane.scrollHeight - pane.clientHeight;
+      setProgress(room > 0 ? Math.min(1, pane.scrollTop / room) : 0);
+      const top = pane.getBoundingClientRect().top + 72;
+      let at = -1;
+      for (const item of outline) {
+        const node = document.getElementById(`art-h-${item.index}`);
+        if (node && node.getBoundingClientRect().top <= top) at = item.index;
+        else if (node) break;
+      }
+      setCurrent(at);
+    };
+    const onScroll = () => {
+      if (!frame) frame = window.requestAnimationFrame(measure);
+    };
+    measure();
+    pane.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      pane.removeEventListener('scroll', onScroll);
+      if (frame) window.cancelAnimationFrame(frame);
+    };
+  }, [outline]);
+
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragOver, setDragOver] = useState(false);
   const [miss, setMiss] = useState(false);
@@ -150,6 +171,7 @@ export function ArticlePane({
 
   return (
     <div
+      ref={paneRef}
       className={`article-pane ${dragOver ? 'article-pane-drop' : ''}`}
       onDragOver={(event) => {
         event.preventDefault();
@@ -158,6 +180,35 @@ export function ArticlePane({
       onDragLeave={() => setDragOver(false)}
       onDrop={onDrop}
     >
+      <div className="article-outline">
+        {outline.length >= 2 && (
+          <label className="article-outline-pick">
+            <ListTree size={14} aria-hidden />
+            <span className="sr-only">Jump to section</span>
+            <select
+              value={current >= 0 ? String(current) : ''}
+              onChange={(event) => {
+                const node = document.getElementById(`art-h-${event.target.value}`);
+                if (node) scrollInPane(node, 'start');
+              }}
+            >
+              <option value="" disabled>
+                Jump to a section ({outline.length})
+              </option>
+              {outline.map((item) => (
+                <option key={item.index} value={String(item.index)}>
+                  {item.depth === 3 ? '\u2003' : ''}
+                  {item.title}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <span className="article-outline-pct" aria-label="Read so far">{Math.round(progress * 100)}%</span>
+        <div className="article-progress" aria-hidden>
+          <span style={{ transform: `scaleX(${progress})` }} />
+        </div>
+      </div>
       <div className="article-attach">
         <FileUp size={16} aria-hidden />
         <span>
@@ -212,7 +263,7 @@ export function ArticlePane({
             return <ArticleBlock key={index} block={block} />;
           }
           return (
-            <div key={index} data-text={text}>
+            <div key={index} data-text={text} id={block.type === 'heading' ? `art-h-${index}` : undefined}>
               <ArticleBlock block={block} />
             </div>
           );

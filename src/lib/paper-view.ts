@@ -11,6 +11,7 @@ import {
 } from './paper-skim';
 import { skipFromSkim } from './section-split';
 
+import { studyAtAGlance, type StudyGlance } from './synthesis';
 export { NUMBER_RE, findNumbers, splitSentences, summarizeSection, buildPaperBrief };
 export type { PaperBrief, SkimSection };
 
@@ -78,6 +79,8 @@ export interface PaperViews {
   claims: ClaimItem[];
   skim: SkimSection[];
   brief: PaperBrief;
+  /** Design, sample, organisms, methods, and statistics the paper names. */
+  glance: StudyGlance;
 }
 
 const FLOAT_LABEL_RE = /^(table|figure|fig\.?|scheme|box|equation|algorithm)\s*([0-9IVXivx]+[a-z]?)?\s*[.:—–-]?\s*(.*)$/i;
@@ -194,6 +197,7 @@ export function buildPaperViews(doc: ParsedDoc, pmcid?: string): PaperViews {
     claims: [],
     skim: [],
     brief: { verdict: '', asked: '', did: '', found: '', caveat: '' },
+    glance: { design: [], samples: [], organisms: [], methods: [], stats: [] },
   };
 
   let section = 'Overview';
@@ -202,6 +206,7 @@ export function buildPaperViews(doc: ParsedDoc, pmcid?: string): PaperViews {
   let availabilityTitle: string | null = null;
   const claims: ClaimItem[] = [];
   const skim: SkimSection[] = [];
+  const studySections: Array<{ title: string; text: string }> = [];
   let currentHeading: { id: string; title: string; depth: number } | null = null;
   let sectionText = '';
 
@@ -211,6 +216,7 @@ export function buildPaperViews(doc: ParsedDoc, pmcid?: string): PaperViews {
     const body = sectionText;
     currentHeading = null;
     sectionText = '';
+    if (heading.depth > 1 && body) studySections.push({ title: heading.title, text: body });
     if (heading.depth === 1 || skipFromSkim(heading.title)) return;
     const summarized = summarizeSection(heading.title, body, { id: heading.id, depth: heading.depth });
     if (summarized.gist || summarized.numbers.length > 0 || summarized.words > 0) skim.push(summarized);
@@ -336,6 +342,7 @@ export function buildPaperViews(doc: ParsedDoc, pmcid?: string): PaperViews {
     .slice(0, 40);
   views.skim = skim;
   views.brief = buildPaperBrief(skim);
+  views.glance = studyAtAGlance(studySections);
   return views;
 }
 

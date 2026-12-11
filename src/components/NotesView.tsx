@@ -21,6 +21,7 @@ import { speakableSegments, useReadAloud } from '../lib/readaloud';
 import { copyText } from '../lib/clipboard';
 import { scrollInPane } from '../lib/scroll';
 import { InlineRuns } from './Inline';
+import { DocTable } from './DocTable';
 
 const READING_RATES = [0.75, 1, 1.25, 1.5];
 
@@ -332,28 +333,7 @@ function BlockView({
         </div>
       );
     case 'table':
-      return (
-        <div id={anchorId} className={`table-scroll ${speaking ? 'speaking' : ''}`} tabIndex={0} aria-label="Table">
-          <table className="doc-table">
-            <thead>
-              <tr>
-                {block.header.map((cell, i) => (
-                  <th key={i}>{cell}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {block.rows.map((row, i) => (
-                <tr key={i}>
-                  {row.map((cell, j) => (
-                    <td key={j}>{cell}</td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      );
+      return <DocTable id={anchorId} className={speaking ? 'speaking' : ''} block={block} />;
     case 'quote':
       return (
         <blockquote id={anchorId} className={speakingClass}>
