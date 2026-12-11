@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cut">
+<title>Research · Documentation</title>
+<meta name="description" content="Open any paper by PMID, DOI, link or PDF and read it with the original PDF, a plain-English reading guide, and tools for data, claims, numbers, citations and related papers.">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex,nofollow">
+<style>
+/* harsh.bet docs kit v1. One self-contained page per app; edit --accent per app. */
+:root{
+  --accent:#0f766e;--accent-ink:var(--accent);
+  --bg:#f7f7f5;--panel:#ffffff;--panel-2:#f1f1ee;--ink:#17181b;--ink-2:#4a4d55;--ink-3:#7a7e88;
+  --line:#e3e3df;--code:#f3f2ee;--shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(0,0,0,.05);
+  --soft:color-mix(in oklab,var(--accent) 12%,transparent);
+  --soft-2:color-mix(in oklab,var(--accent) 22%,transparent);
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --r:14px;
+}
+@media (prefers-color-scheme:dark){:root{--accent-ink:color-mix(in oklab,var(--accent) 50%,#fff);
+  --bg:#0e0f12;--panel:#16181d;--panel-2:#1c1f25;--ink:#eceef2;--ink-2:#b7bcc6;--ink-3:#868c98;
+  --line:#272b33;--code:#1b1e24;--shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.25);
+}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--sans);overflow-x:hidden}
+a{color:var(--accent-ink);text-underline-offset:2px}
+a:hover{text-decoration-thickness:2px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+.skip{position:absolute;left:-999px}.skip:focus{left:12px;top:12px;z-index:9;background:var(--panel);padding:8px 12px}
+
+/* top bar */
+.bar{position:sticky;top:0;z-index:5;backdrop-filter:saturate(1.4) blur(10px);-webkit-backdrop-filter:saturate(1.4) blur(10px);
+  background:color-mix(in oklab,var(--bg) 82%,transparent);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)}
+.bar-in{max-width:1180px;margin:0 auto;display:flex;align-items:center;gap:12px;padding:10px 20px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:650;color:var(--ink);text-decoration:none;min-width:0}
+.dot{width:22px;height:22px;border-radius:7px;background:var(--accent);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);flex:none}
+.brand small{color:var(--ink-3);font-weight:500}
+.bar .sp{flex:1}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;border:1px solid var(--line);
+  background:var(--panel);color:var(--ink);text-decoration:none;font-size:14px;font-weight:550;white-space:nowrap}
+.btn:hover{border-color:var(--accent-ink)}
+.btn.primary{background:var(--accent);border-color:var(--accent-ink);color:#fff}
+
+/* hero */
+.hero{max-width:1180px;margin:0 auto;padding:44px 20px 8px}
+.eyebrow{display:inline-flex;gap:8px;align-items:center;font:600 12px/1 var(--sans);letter-spacing:.08em;text-transform:uppercase;
+  color:var(--accent-ink);background:var(--soft);padding:7px 10px;border-radius:999px}
+.hero h1{font-size:clamp(32px,6vw,54px);line-height:1.05;letter-spacing:-.02em;margin:16px 0 10px}
+.hero p.lede{font-size:clamp(17px,2.2vw,20px);color:var(--ink-2);max-width:760px;margin:0}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.chip{font-size:13px;padding:5px 10px;border-radius:999px;background:var(--panel);border:1px solid var(--line);color:var(--ink-2)}
+
+/* layout */
+.wrap{max-width:1180px;margin:0 auto;padding:24px 20px 80px;display:grid;grid-template-columns:220px minmax(0,1fr);gap:48px}
+nav.toc{position:sticky;top:76px;align-self:start;max-height:calc(100vh - 96px);overflow:auto;font-size:14px}
+nav.toc b{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-3);margin-bottom:8px}
+nav.toc a{display:block;padding:6px 10px;border-left:2px solid var(--line);color:var(--ink-2);text-decoration:none}
+nav.toc a.on{color:var(--ink);border-left-color:var(--accent-ink);background:var(--soft);border-radius:0 8px 8px 0}
+nav.toc details summary{display:none}
+main{min-width:0}
+section{scroll-margin-top:80px;padding-top:8px;margin-bottom:56px}
+h2{font-size:clamp(24px,3.2vw,30px);letter-spacing:-.01em;margin:0 0 6px;display:flex;align-items:center;gap:10px}
+h2 .n{font:600 13px/1 var(--mono);color:var(--accent-ink);background:var(--soft);padding:6px 8px;border-radius:8px}
+h3{font-size:19px;margin:28px 0 8px}
+h4{font-size:15px;margin:18px 0 6px;color:var(--ink-2);text-transform:uppercase;letter-spacing:.06em}
+.sub{color:var(--ink-2);margin:0 0 18px}
+p,li{color:var(--ink)}
+ul,ol{padding-left:22px}
+li+li{margin-top:4px}
+hr{border:0;border-top:1px solid var(--line);margin:28px 0}
+
+/* cards */
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));margin:18px 0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px 16px 14px;box-shadow:var(--shadow)}
+.card h4{margin:0 0 6px;text-transform:none;letter-spacing:0;font-size:16px;color:var(--ink)}
+.card p{margin:0;color:var(--ink-2);font-size:15px}
+.card .ico{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:var(--soft);color:var(--accent-ink);margin-bottom:10px;font-size:18px}
+.stat{font:700 clamp(24px,3vw,30px)/1.1 var(--sans);letter-spacing:-.02em}
+.stat+small{color:var(--ink-3);font-size:13px}
+
+/* flow diagram */
+.flow{display:flex;align-items:stretch;gap:0;margin:20px 0;overflow-x:auto;padding-bottom:4px}
+.flow .step{flex:1 1 0;min-width:150px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px;position:relative}
+.flow .step b{display:block;font-size:15px}
+.flow .step span{display:block;color:var(--ink-2);font-size:13.5px;margin-top:4px}
+.flow .step .k{font:600 11px/1 var(--mono);color:var(--accent-ink);text-transform:uppercase;letter-spacing:.08em;margin-bottom:8px;display:block}
+.flow .arrow{flex:0 0 28px;display:grid;place-items:center;color:var(--ink-3)}
+.flow .arrow::before{content:"→";font-size:20px}
+@media (max-width:760px){.flow{flex-direction:column}.flow .arrow{flex-basis:26px}.flow .arrow::before{content:"↓"}}
+
+/* callouts */
+.note{border:1px solid var(--soft-2);background:var(--soft);border-radius:var(--r);padding:14px 16px;margin:18px 0}
+.note.warn{border-color:color-mix(in oklab,#d97706 40%,transparent);background:color-mix(in oklab,#d97706 10%,transparent)}
+.note b:first-child{display:block;margin-bottom:2px}
+.note p{margin:4px 0 0}
+
+/* math */
+.eq{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:10px;padding:14px 16px;margin:14px 0;overflow-x:auto}
+.eq math{font-size:1.15em}
+.eq .cap{display:block;font-size:13px;color:var(--ink-3);margin-top:8px}
+math{font-family:"STIX Two Math","Cambria Math","Latin Modern Math",serif}
+
+/* tables */
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r);margin:16px 0;background:var(--panel)}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-3);background:var(--panel-2)}
+tr:last-child td{border-bottom:0}
+td code,li code,p code{font:13.5px var(--mono);background:var(--code);padding:1px 5px;border-radius:5px;word-break:break-word}
+pre{background:var(--code);border:1px solid var(--line);border-radius:10px;padding:14px;overflow-x:auto;font:13px/1.55 var(--mono)}
+
+/* key-value + tags */
+dl.kv{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:14px 0}
+dl.kv dt{font-weight:600}
+dl.kv dd{margin:0;color:var(--ink-2)}
+@media (max-width:560px){dl.kv{grid-template-columns:1fr}dl.kv dd{margin-bottom:8px}}
+.tag{display:inline-block;font:600 12px/1 var(--sans);padding:5px 8px;border-radius:6px;background:var(--panel-2);border:1px solid var(--line);color:var(--ink-2);margin:2px 4px 2px 0}
+.tag.a{background:var(--soft);border-color:var(--soft-2);color:var(--accent-ink)}
+
+/* numbered steps */
+ol.steps{list-style:none;padding:0;counter-reset:s;margin:16px 0}
+ol.steps>li{counter-increment:s;position:relative;padding:2px 0 14px 44px;margin:0}
+ol.steps>li::before{content:counter(s);position:absolute;left:0;top:0;width:28px;height:28px;border-radius:50%;background:var(--soft);color:var(--accent-ink);font:700 13px/28px var(--sans);text-align:center}
+ol.steps>li::after{content:"";position:absolute;left:13.5px;top:32px;bottom:2px;width:1px;background:var(--line)}
+ol.steps>li:last-child::after{display:none}
+
+/* faq */
+details.faq{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:10px 0}
+details.faq summary{cursor:pointer;font-weight:600;list-style:none}
+details.faq summary::-webkit-details-marker{display:none}
+details.faq summary::after{content:"+";float:right;color:var(--ink-3)}
+details.faq[open] summary::after{content:"–"}
+figure{margin:18px 0}
+figure svg{max-width:100%;height:auto;display:block}
+figcaption{font-size:13px;color:var(--ink-3);margin-top:6px}
+
+footer{border-top:1px solid var(--line);color:var(--ink-3);font-size:14px}
+footer .in{max-width:1180px;margin:0 auto;padding:24px 20px calc(32px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center}
+
+/* phone */
+@media (max-width:900px){
+  .wrap{grid-template-columns:1fr;gap:12px;padding-top:12px}
+  nav.toc{position:static;max-height:none}
+  nav.toc details{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+  nav.toc details summary{display:block;cursor:pointer;font-weight:600}
+  nav.toc b{display:none}
+  nav.toc details[open] summary{margin-bottom:8px}
+  .hero{padding-top:28px}
+  .brand small{display:none}
+}
+@media print{.bar,nav.toc{display:none}.wrap{display:block}body{background:#fff}}
+</style>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="bar"><div class="bar-in">
+  <a class="brand" href="../"><span class="dot" aria-hidden="true"></span>Research <small>Documentation</small></a>
+  <span class="sp"></span>
+  <a class="btn primary" href="../">Open Research</a>
+</div></header>
+
+<div class="hero">
+  <span class="eyebrow">Documentation</span>
+  <h1>Research</h1>
+  <p class="lede">Open any paper by PMID, DOI, link or PDF and read it with the original PDF, a plain-English reading guide, and tools for data, claims, numbers, citations and related papers.</p>
+  <div class="meta"><span class="chip">harsh.bet/research</span><span class="chip">Updated December 11, 2026</span></div>
+</div>
+
+<div class="wrap">
+  <nav class="toc" aria-label="On this page"><details open><summary>Contents</summary><b>On this page</b>
+    <!-- TOC links are filled in by the script below from the section headings -->
+  </details></nav>
+  <main id="content">
+    <section id="overview">
+      <h2>Overview</h2>
+      <p class="sub">A paper reader that turns a PMID, DOI, link or PDF into a readable article with an original-PDF view, a plain-English reading guide, and tools for data, claims, numbers, citations and related papers.</p>
+      <p>Research runs entirely in your browser. Papers are fetched straight from public archives (Europe PMC, PubMed Central, PubMed) or parsed from a PDF on your device, converted to clean structured text, and saved in your browser. There is no app server. Sync between devices is optional and limited to the owner's accounts.</p>
+      <div class="grid">
+        <div class="card"><div class="ico">⇣</div><h4>Open anything</h4><p>PMID, PMCID, DOI, PubMed / PMC / Europe PMC / doi.org links, arXiv abstract links, direct PDF links, a dropped PDF, or a whole reference list.</p></div>
+        <div class="card"><div class="ico">❐</div><h4>Original + text</h4><p>Switch between the original PDF and the article text, side by side with a tools panel.</p></div>
+        <div class="card"><div class="ico">✎</div><h4>Reading guide</h4><p>Step through passages in plain English, translate them, or ask a question that points back to the paper.</p></div>
+        <div class="card"><div class="ico">▦</div><h4>Data, claims, numbers</h4><p>Every table, figure, equation and supplement in one place; the authors' main claims; every effect size and p-value.</p></div>
+        <div class="card"><div class="ico">⤳</div><h4>Related</h4><p>PubMed's similar articles, papers citing this one and its reference list, each one click from opening here.</p></div>
+        <div class="card"><div class="ico">❝</div><h4>Cite and export</h4><p>APA, BibTeX and RIS; tables as CSV; the paper as Markdown or JSON; a one-file synthesis.</p></div>
+      </div>
+    </section>
+
+    <section id="use">
+      <h2>How to use it</h2>
+      <div class="flow">
+        <div class="step"><span class="k">1 · Paste</span><b>Link, id or list</b><span>Or drop a PDF, .docx, .txt, .csv or .ris file on the Papers page.</span></div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="step"><span class="k">2 · Fetch</span><b>Best available copy</b><span>Full text if an archive has it, else an open PDF, else the abstract, and it tells you which.</span></div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="step"><span class="k">3 · Read</span><b>Paper + Tools</b><span>Original PDF or article text on one side; Explain, Skim, Notes, Data, Claims, Find, Related on the other.</span></div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="step"><span class="k">4 · Keep</span><b>Library</b><span>Saved on this device, searchable, re-fetchable, and synced if you turn Sync on.</span></div>
+      </div>
+      <ol class="steps">
+        <li><b>Open a paper.</b> Paste into the box and press Enter (Shift+Enter adds a line). If the text holds several identifiers, the button becomes <i>Fetch N papers</i>. Example chips show the accepted formats.</li>
+        <li><b>Select a passage</b> in the article text and press <b>Use selection</b> (up to 12,000 characters) to send it to the reading guide.</li>
+        <li><b>Jump back to the source.</b> Evidence and quotes in the tools panel scroll the paper to the matching passage, in the text or on the PDF page.</li>
+        <li><b>Search your library</b> from the box above your papers: title, author, journal, year, any id, or any word in the text. Looking up an identifier you already saved reopens that paper instead of fetching it again.</li>
+      </ol>
+      <div class="note"><b>On a phone</b><p>The reader shows one side at a time. Use the <b>Paper</b> / <b>Tools</b> switch to flip between the article and the tools. The app can be installed to the home screen; a small service worker keeps the app shell available offline.</p></div>
+    </section>
+
+    <section id="import">
+      <h2>Getting the paper</h2>
+      <p class="sub">The app always tries for the most complete copy and labels what it got.</p>
+      <div class="tbl"><table>
+        <thead><tr><th>Step</th><th>Source</th><th>What happens</th></tr></thead>
+        <tbody>
+          <tr><td>1. Metadata</td><td>Europe PMC search API</td><td>Title, authors, journal, year, ids, keywords, open-access links. For a PMID that Europe PMC can't find, NCBI E-utilities <code>esummary</code> is used instead.</td></tr>
+          <tr><td>2. Full text</td><td>Europe PMC <code>fullTextXML</code>, then NCBI <code>efetch db=pmc</code></td><td>Both archives are asked, in that order, and the first copy with a real article body wins. Europe PMC serves no full text for author manuscripts, and PMC keeps citation-only stubs for some articles, so neither alone answers "is the full text available".</td></tr>
+          <tr><td>3. Open PDF</td><td>Publisher's listed PDF, Europe PMC PDF render</td><td>Downloaded and parsed on the device. A scanned PDF with no text layer is kept for viewing but not used as text.</td></tr>
+          <tr><td>4. Abstract</td><td>Europe PMC, then PubMed <code>efetch</code></td><td>The abstract plus a note saying why the full text wasn't available (not in PMC, not machine-readable, or a browser wall on the publisher PDF).</td></tr>
+        </tbody>
+      </table></div>
+      <p>A busy archive (rate limit, server error, network failure) is reported as busy, not as "no full text", so you can try again later. <b>Re-fetch</b> on a saved paper pulls it again from its own identifier and keeps the better copy; it never swaps a saved full text for an abstract.</p>
+      <h3>From JATS XML to readable text</h3>
+      <p>Archive full text arrives as JATS XML, parsed by a small built-in XML parser so it behaves the same in the browser and in tests. The converter writes sectioned Markdown with the structured abstract, tables with captions and footnotes, equations (LaTeX and MathML), figures with their published artwork, supplementary material, a glossary and references. Paper details ride in YAML front matter at the top.</p>
+      <ul>
+        <li><b>Tables keep their shape.</b> Each table is laid on a grid first, so a cell that spans rows or columns is written at every position it covers, and a two-row header is joined into one (<code>Time point — 0 month</code>). Dropping a span would silently shift later values under the wrong heading.</li>
+        <li><b>Figures load from the open-data archive.</b> Old PMC figure addresses now fail, so each figure tries the PMC open-data bucket (two versions), then Europe PMC, then the original address, and falls back to a link if none loads.</li>
+        <li><b>Abbreviations</b> such as <code>Operational taxonomic unit (OTU)</code> are mined from the prose into a glossary.</li>
+        <li>References, acknowledgements, funding and conflict sections are kept in the text but skipped by the reading tools.</li>
+      </ul>
+      <h3>PDFs on your device</h3>
+      <p>Dropped or downloaded PDFs are parsed in the browser with PDF.js (legacy build, loaded only when needed), up to the first 80 pages. The layout code rebuilds lines from text runs, detects columns and headings, strips running heads, guesses tables and equations and captures captions. Headings glued to their text (<code>Abstract We found…</code>) are split apart. Skim cards stream in while pages are read. The original PDF bytes are kept in IndexedDB on this device only.</p>
+      <h3>Bulk import</h3>
+      <p>Paste a reference list or drop a <code>.docx</code>, <code>.txt</code>, <code>.csv</code> or <code>.ris</code> file. Every PMID, PMCID and DOI is pulled out (bare numbers count as PMIDs only when they are 7–8 digits, so years and page numbers are ignored), up to 120 lookups, spaced 400 ms apart for NCBI. Because a reference list often cites one paper by PMID, DOI and PMCID, results are collapsed into one paper each. Word files are read with a small built-in ZIP reader and the browser's own decompression.</p>
+    </section>
+
+    <section id="reader">
+      <h2>The reader</h2>
+      <p class="sub">Left: the paper. Right: the tools. Each tab is a route, so <code>#/set/&lt;id&gt;/claims</code> reopens on Claims.</p>
+      <h3>Paper side</h3>
+      <dl class="kv">
+        <dt>Original PDF</dt><dd>The stored PDF in the app's own viewer; evidence from the tools panel jumps to and highlights the matching text on the page. If the bytes can't be fetched (publishers refuse to be framed or downloaded), it lists one-click sources instead: the Europe PMC archived copy, the publisher's page, the listed full-text link, PubMed Central's copy, and the PMC open-data PDF (which downloads ready to drop back in).</dd>
+        <dt>Article text</dt><dd>The converted article with a sticky outline bar that jumps to any section and shows how far through you are. Figures open full screen with zoom, arrow-key stepping and captions.</dd>
+        <dt>Smart links</dt><dd>Plain-text identifiers become links to their home databases (table below), and bare <code>www.</code> or <code>ftp://</code> addresses are repaired.</dd>
+        <dt>Side tools</dt><dd>Cite, add or replace the PDF, edit the Markdown source, re-fetch, download Markdown, export JSON, remove.</dd>
+      </dl>
+      <h3>Tools tabs</h3>
+      <div class="tbl"><table>
+        <thead><tr><th>Tab</th><th>What it does</th></tr></thead>
+        <tbody>
+          <tr><td><span class="tag a">Explain</span></td><td>The reading guide. Article prose is cut into passages of about 520 characters along sentence breaks. Step through them with the arrows. <b>Plain English</b> rewrites stock phrases locally ("in order to" → "to", "prior to" → "before") while keeping numbers, comparisons, uncertainty and negation. <b>Translate</b> uses the browser's on-device translator where it exists. <b>Ask</b> finds up to three supporting passages for your question and shows them as evidence you can jump to.</td></tr>
+          <tr><td><span class="tag a">Skim</span></td><td>The paper in one pass: what was asked, what they did, what they found, what to watch for. A <b>Study at a glance</b> panel lists design, sample sizes, organisms, methods and statistics, each with the sentence it came from. Then a strip of figures and a gist per section. <b>Download synthesis</b> saves it all as one Markdown file.</td></tr>
+          <tr><td><span class="tag a">Notes</span></td><td>The whole paper as clean Markdown with an "On this page" outline, a key-terms glossary, every DOI / PMID / PMC id clickable, read-aloud (0.75×, 1×, 1.25×, 1.5×) using the browser's speech voice, and a note composer you can type or dictate into.</td></tr>
+          <tr><td><span class="tag a">Data</span></td><td>Every supplementary file (linked to its download), table, figure, equation and data-availability statement. Tables merge repeated group labels into spanning rows, drop empty rows, and save as CSV.</td></tr>
+          <tr><td><span class="tag a">Claims</span></td><td>Sentences where the authors state what they found, filterable as findings, conclusions or quantified results.</td></tr>
+          <tr><td><span class="tag a">Find</span></td><td>Instant search across the paper with highlighted matches, plus a <b>Numbers</b> mode listing every effect size, p-value, percentage, ratio and measurement with its sentence. Bare small integers, plain years and digits inside identifiers are skipped.</td></tr>
+          <tr><td><span class="tag a">Related</span></td><td>Similar articles, citing papers and the reference list from NCBI (up to 20 each), each with <b>Open here</b>.</td></tr>
+        </tbody>
+      </table></div>
+      <h3>Citations</h3>
+      <p>The Cite panel builds an <b>APA 7</b> reference, a <b>BibTeX</b> <code>@article</code> entry and a <b>RIS</b> (<code>TY - JOUR</code>) record from the paper's front matter, to copy or save for a reference manager.</p>
+      <h3>Database links</h3>
+      <div class="tbl"><table>
+        <thead><tr><th>Identifier in text</th><th>Opens</th></tr></thead>
+        <tbody>
+          <tr><td>GO terms (<code>GO:0005737</code>)</td><td>QuickGO</td></tr>
+          <tr><td>UniProt accessions</td><td>UniProtKB entry</td></tr>
+          <tr><td>PDB ids</td><td>RCSB PDB</td></tr>
+          <tr><td>RefSeq, GenBank nucleotide / protein / WGS accessions</td><td>NCBI</td></tr>
+          <tr><td><i>M. tuberculosis</i> locus tags (<code>Rv0001</code>)</td><td>Mycobrowser</td></tr>
+          <tr><td>EC numbers, KEGG entries</td><td>KEGG / GenomeNet</td></tr>
+          <tr><td>SRA, BioProject, BioSample, GEO, ArrayExpress</td><td>NCBI, EBI BioStudies</td></tr>
+          <tr><td>Pfam, InterPro, ChEBI, HGNC</td><td>InterPro, ChEBI, HGNC</td></tr>
+          <tr><td>DOI, PMID, PMCID</td><td>doi.org, PubMed, PubMed Central</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
+    <section id="scoring">
+      <h2>How the reading tools decide</h2>
+      <p class="sub">There is no language model inside the app. Skim, Claims, Numbers and Study at a glance are fixed patterns and scores, so the same paper always gives the same result.</p>
+      <h3>Skim: picking the sentence that matters</h3>
+      <p>Each sentence gets a score from simple features; sentences under 28 characters score −5 and are effectively out. The paper brief picks the top-scoring sentence for each slot, and section gists prefer findings and numbers over a section's first sentence.</p>
+      <div class="tbl"><table>
+        <thead><tr><th>Feature</th><th>Points</th></tr></thead>
+        <tbody>
+          <tr><td>50–280 characters / over 380 characters</td><td>+2 / −2</td></tr>
+          <tr><td>Each number (capped at 4)</td><td>+2</td></tr>
+          <tr><td>Aim wording, in the introduction or abstract (elsewhere)</td><td>+7 (+3)</td></tr>
+          <tr><td>Finding wording, in results, abstract or conclusion (elsewhere)</td><td>+7 (+3)</td></tr>
+          <tr><td>Design wording, in methods (elsewhere)</td><td>+5 (+1)</td></tr>
+          <tr><td>Caveat wording in discussion or conclusion (elsewhere)</td><td>+2 (−1)</td></tr>
+          <tr><td>Structured label (e.g. "Background:")</td><td>+3</td></tr>
+          <tr><td>Shares words with the heading</td><td>+2</td></tr>
+          <tr><td>Hedged sentence in results</td><td>−2</td></tr>
+          <tr><td>Two or more (year) citations</td><td>−4</td></tr>
+          <tr><td>Starts with Table / Figure / Equation</td><td>−6</td></tr>
+          <tr><td>"This paper is organised…" or affiliation text</td><td>−12</td></tr>
+        </tbody>
+      </table></div>
+      <h3>Claims</h3>
+      <p>A sentence of 40–400 characters becomes a claim if it matches an authorial pattern. The strongest matching pattern sets its kind and base score, then:</p>
+      <div class="eq">
+        <math display="block"><mrow><mi>score</mi><mo>=</mo><msub><mi>s</mi><mtext>pattern</mtext></msub><mo>+</mo><mi>min</mi><mo>(</mo><mn>3</mn><mo>,</mo><msub><mi>n</mi><mtext>numbers</mtext></msub><mo>)</mo><mo>−</mo><mn>3</mn><mo>·</mo><mn>𝟙</mn><mo>[</mo><mtext>hedged</mtext><mo>]</mo><mo>+</mo><mn>1</mn><mo>·</mo><mn>𝟙</mn><mo>[</mo><mtext>results / discussion / conclusion / abstract</mtext><mo>]</mo></mrow></math>
+        <span class="cap">Claims are listed strongest first, in document order within a score. <code>src/lib/paper-view.ts</code></span>
+      </div>
+      <div class="tbl"><table>
+        <thead><tr><th>Pattern (examples)</th><th>Kind</th><th>Base</th></tr></thead>
+        <tbody>
+          <tr><td>"we found / observed / identified", "we show / demonstrate / report", "our results show / suggest"</td><td>finding</td><td>10</td></tr>
+          <tr><td>"here we", "in this study, we"</td><td>finding</td><td>9</td></tr>
+          <tr><td>"results show that", "this study demonstrates"</td><td>finding</td><td>8</td></tr>
+          <tr><td>"we conclude / propose", "these results support"</td><td>conclusion</td><td>9</td></tr>
+          <tr><td>"taken together", "in summary", "overall"</td><td>conclusion</td><td>8</td></tr>
+          <tr><td>"significantly higher / lower / associated"</td><td>quantified</td><td>7</td></tr>
+          <tr><td>"associated with", "correlated with", "risk of"</td><td>quantified</td><td>5</td></tr>
+        </tbody>
+      </table></div>
+      <h3>Ask: finding evidence</h3>
+      <p>Your question is reduced to content words (and matched against a few question types, such as limitations or sample size). A passage needs at least 60% of those words to count. Its score is four points per matching word, plus 2 if its section fits the question type and 3 if its wording does. The top three are shown.</p>
+      <h3>Library search</h3>
+      <p>Every word you type must match somewhere in a paper, so extra words narrow the list. Where it matched sets the rank: an exact identifier (100), a partial identifier (40), a title starting with the word (30) or containing it (20), an author surname (22), a journal abbreviation (16), the year (8), and finally body text (3, shown with a snippet).</p>
+    </section>
+
+    <section id="guide-connector">
+      <h2>Optional connector for longer answers</h2>
+      <p>The built-in reading guide works offline. For written explanations, translations and answers, the Explain tab can pair with an optional <b>local connector</b>: a small Node.js 22 script, downloadable from the Explain tab, that you run on your own device with your own key for a university chat service. The key stays in the connector's memory and never reaches the page.</p>
+      <div class="flow">
+        <div class="step"><span class="k">You run</span><b>Connector</b><span>Listens on <code>127.0.0.1</code> only and prints a pairing code.</span></div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="step"><span class="k">You enter</span><b>Pairing code</b><span>The page lists the models the account can use and picks a preferred one.</span></div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="step"><span class="k">Request</span><b>Passages</b><span>Explain and Translate send the current passage; Ask sends up to 12 excerpts, labelled by section.</span></div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="step"><span class="k">Answer</span><b>In the guide</b><span>Cites excerpt numbers. "Run as I change passages" makes it automatic.</span></div>
+      </div>
+      <p>Requests carry the pairing code as a bearer token, send no cookies or referrer and refuse redirects. Without a connector, <b>Copy prompt</b> builds the same instruction plus excerpts for pasting into a chat service yourself.</p>
+    </section>
+
+    <section id="architecture">
+      <h2>How it's built</h2>
+      <svg viewBox="0 0 720 210" role="img" aria-label="Identifiers and PDFs flow through converters into Markdown, then into the reading views" style="width:100%;height:auto;display:block;margin:12px 0">
+        <g font-family="system-ui,sans-serif" font-size="13" fill="currentColor">
+          <rect x="6" y="14" width="190" height="80" rx="12" fill="none" stroke="currentColor" stroke-opacity=".3"/>
+          <text x="20" y="40" font-weight="700">PMID · PMCID · DOI</text>
+          <text x="20" y="62">paper-id.ts → europepmc.ts</text>
+          <text x="20" y="82">→ jats.ts</text>
+          <rect x="6" y="116" width="190" height="80" rx="12" fill="none" stroke="currentColor" stroke-opacity=".3"/>
+          <text x="20" y="142" font-weight="700">PDF file or link</text>
+          <text x="20" y="164">pdf-import.ts (PDF.js)</text>
+          <text x="20" y="184">→ pdf-layout.ts</text>
+          <path d="M200 54 C 240 54, 240 105, 268 105" fill="none" stroke="var(--accent)" stroke-width="2"/>
+          <path d="M200 156 C 240 156, 240 105, 268 105" fill="none" stroke="var(--accent)" stroke-width="2"/>
+          <rect x="270" y="70" width="170" height="70" rx="12" fill="var(--soft)" stroke="var(--accent)" stroke-opacity=".5"/>
+          <text x="286" y="98" font-weight="700" fill="var(--accent)">Markdown + front matter</text>
+          <text x="286" y="120">stored per paper</text>
+          <path d="M442 105 L 500 105" fill="none" stroke="var(--accent)" stroke-width="2"/>
+          <rect x="502" y="14" width="212" height="182" rx="12" fill="none" stroke="currentColor" stroke-opacity=".3"/>
+          <text x="518" y="40" font-weight="700">Derived on open</text>
+          <text x="518" y="64">markdown.ts → block model</text>
+          <text x="518" y="86">paper-view.ts: Data, Claims, Find</text>
+          <text x="518" y="108">paper-skim.ts, synthesis.ts</text>
+          <text x="518" y="130">paper-guide.ts: passages</text>
+          <text x="518" y="152">bio-links.ts, cite.ts</text>
+          <text x="518" y="174">related.ts (live NCBI)</text>
+        </g>
+      </svg>
+      <p>Only the Markdown is stored. Everything the tabs show is derived from it when a paper opens, so improvements to the extractors apply to papers saved long ago without re-importing.</p>
+      <dl class="kv">
+        <dt>Stack</dt><dd>React 18 + TypeScript, Vite 6, served under <code>/research/</code>. PDF.js for PDFs, lucide-react icons, Firebase only for optional sync (loaded on demand).</dd>
+        <dt>Routing</dt><dd>Hash routes: <code>#/papers</code>, <code>#/set/&lt;id&gt;/&lt;tab&gt;</code>, and <code>#/papers/open/&lt;pmid&gt;</code> (used by Related to import or reopen a paper).</dd>
+        <dt>Library</dt><dd>localStorage key <code>recall.data.v1</code> (per-account copies once sync is used, and the active account in <code>recall.active-account.v1</code>). The app was first called Recall, so stored names keep that prefix.</dd>
+        <dt>PDFs</dt><dd>IndexedDB database <code>recall-pdfs</code>, this device only; they are too large to sync.</dd>
+        <dt>Offline</dt><dd><code>sw.js</code> caches the app shell. Page loads go to the network first and fall back to the cache; hashed assets are served from cache, and older copies of the same asset are pruned.</dd>
+      </dl>
+      <h3>Sync</h3>
+      <p>Sync is off unless you turn it on (<code>recall.sync.on</code>); only then is the Firebase SDK loaded. It signs in with Google (popup, or redirect for installed apps) and replicates papers and progress to a private Firestore vault. It is limited to the owner's provisioned accounts; any other account is refused before any data listener starts, and the security rules check the signed-in account on every read and write.</p>
+      <ul>
+        <li>Deletions write tombstones so they propagate to other devices.</li>
+        <li>Newest edit wins by <code>updatedAt</code>; creation time is fixed once a paper exists in the cloud.</li>
+        <li>Local changes are pushed after a 0.9 s pause, and only documents newer than the cloud copy are written.</li>
+        <li>Failed writes and dropped listeners retry on a doubling backoff from 2 s up to 30 s.</li>
+      </ul>
+      <div class="eq">
+        <math display="block"><mrow><mi>retry</mi><mo>(</mo><mi>k</mi><mo>)</mo><mo>=</mo><mi>min</mi><mo>(</mo><mn>2</mn><mtext> s</mtext><mo>×</mo><msup><mn>2</mn><mrow><mi>k</mi><mo>−</mo><mn>1</mn></mrow></msup><mo>,</mo><mspace width="0.3em"></mspace><mn>30</mn><mtext> s</mtext><mo>)</mo></mrow></math>
+        <span class="cap">k = consecutive failures. <code>src/lib/sync-core.ts</code></span>
+      </div>
+    </section>
+
+    <section id="privacy">
+      <h2>Data and privacy</h2>
+      <div class="grid">
+        <div class="card"><div class="ico">⌂</div><h4>On this device</h4><p>Your library in localStorage and PDFs in IndexedDB. Dropped PDFs are parsed locally and never uploaded.</p></div>
+        <div class="card"><div class="ico">↗</div><h4>Sent to archives</h4><p>The identifiers you look up go to Europe PMC and NCBI; figure and PDF requests go to the archives that host them.</p></div>
+        <div class="card"><div class="ico">⇄</div><h4>Only if you choose</h4><p>Sync sends your library to a private Firestore vault. The connector sends passages to the service you configured.</p></div>
+        <div class="card"><div class="ico">🎙</div><h4>Speech</h4><p>Dictation and read-aloud use the browser's own speech features, which may use its speech service. No audio is stored.</p></div>
+      </div>
+      <p>There are no analytics and no tracking.</p>
+    </section>
+
+    <section id="develop">
+      <h2>Deploy and development</h2>
+      <div class="flow">
+        <div class="step"><span class="k">Push</span><b>main</b><span>Or a manual run.</span></div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="step"><span class="k">Test</span><b>Vitest</b><span>Parsers, converters, reading tools, sync merge logic.</span></div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="step"><span class="k">Rules</span><b>Firestore emulator</b><span>Security rules tested on Java 21.</span></div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="step"><span class="k">Build</span><b>Types + Vite</b><span>Then checks icons, manifest and <code>/research/</code> paths.</span></div>
+        <div class="arrow" aria-hidden="true"></div>
+        <div class="step"><span class="k">Ship</span><b>GitHub Pages</b><span>harsh.bet/research/</span></div>
+      </div>
+      <pre>npm ci
+npm run dev
+npm test               # vitest (rules test excluded)
+npm run test:rules     # Firestore rules on the emulator (needs Java + firebase-tools)
+npm run typecheck
+npm run build          # type-check + vite build into dist/</pre>
+      <p>This page is a single static file at <code>public/documentation/index.html</code>, copied into the build as-is.</p>
+    </section>
+
+    <section id="limits">
+      <h2>Limits and known gaps</h2>
+      <ul>
+        <li>Paywalled papers come in as the abstract unless you attach your own PDF.</li>
+        <li>Only the first 80 pages of a PDF are imported. Scanned PDFs without a text layer can be viewed but not read by the tools.</li>
+        <li>PDF layout reconstruction is heuristic: unusual layouts can merge columns or miss a table.</li>
+        <li>Skim, Claims, Numbers and Study at a glance are pattern-based. They can miss claims written in unusual ways and occasionally pick a sentence that isn't one.</li>
+        <li>Related papers need a PMID (or a DOI that PubMed can resolve).</li>
+        <li>On-device translation and dictation depend on what your browser supports.</li>
+        <li>PDFs don't sync between devices; the text does.</li>
+      </ul>
+      <details class="faq"><summary>Why did a paper open as "abstract only"?</summary><p>Neither Europe PMC nor PubMed Central had a full article body for it, and no open PDF could be read. Try Re-fetch later, or drop your own PDF on the paper; its text replaces the abstract.</p></details>
+      <details class="faq"><summary>Why does Original PDF show a list of links instead of the PDF?</summary><p>The app couldn't download the PDF bytes, usually because the publisher blocks it. Open one of the listed copies in a new tab, or download it and drop it in to get the in-app viewer back.</p></details>
+      <details class="faq"><summary>What about flashcards?</summary><p>Study modes moved to a separate flashcards app. Older note sets saved here still open with their notes, flashcard, quiz, blanks and match modes.</p></details>
+    </section>
+  </main>
+</div>
+
+<footer><div class="in">
+  <span>Research · harsh.bet</span>
+  <a href="../">Back to Research</a>
+  <a href="https://github.com/Harsh4873/research">Source on GitHub</a>
+</div></footer>
+
+<script>
+(function(){
+  var nav=document.querySelector('nav.toc details'),secs=[].slice.call(document.querySelectorAll('main section[id]'));
+  secs.forEach(function(s,i){
+    var h=s.querySelector('h2');if(!h)return;
+    if(!h.querySelector('.n')){var n=document.createElement('span');n.className='n';n.textContent=String(i+1).padStart(2,'0');h.prepend(n)}
+    var a=document.createElement('a');a.href='#'+s.id;a.textContent=h.textContent.replace(/^\d+/,'').trim();nav.appendChild(a);
+  });
+  if(matchMedia('(max-width:900px)').matches)nav.open=false;
+  nav.addEventListener('click',function(e){if(e.target.tagName==='A'&&matchMedia('(max-width:900px)').matches)nav.open=false});
+  var links=[].slice.call(nav.querySelectorAll('a'));
+  if('IntersectionObserver' in window){
+    var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){links.forEach(function(l){l.classList.toggle('on',l.getAttribute('href')==='#'+e.target.id)})}})},{rootMargin:'-20% 0px -70% 0px'});
+    secs.forEach(function(s){io.observe(s)});
+  }
+})();
+</script>
+</body>
+</html>
