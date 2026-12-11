@@ -61,3 +61,17 @@ describe('synthesisMarkdown', () => {
     expect(md).not.toContain('Section by section');
   });
 });
+
+describe('studyAtAGlance survey method', () => {
+  it('does not read genome survey sequences as a questionnaire', () => {
+    const glance = studyAtAGlance([
+      { title: 'Divisions', text: 'Genome survey sequences (GSS) are short reads. Surveys of sequences from targeted genes are common.' },
+    ]);
+    expect(glance.methods.map((item) => item.label)).not.toContain('Survey / questionnaire');
+  });
+
+  it('still finds a real questionnaire', () => {
+    const glance = studyAtAGlance([{ title: 'Methods', text: 'Participants completed a questionnaire about sleep.' }]);
+    expect(glance.methods.map((item) => item.label)).toContain('Survey / questionnaire');
+  });
+});

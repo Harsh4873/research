@@ -60,7 +60,7 @@ const METHODS: Array<[string, RegExp]> = [
   ['Docking', /\bmolecular docking\b|\bdocking\b/i],
   ['Phylogenetics', /\bphylogen\w+\b/i],
   ['BLAST / sequence search', /\bBLAST\w*\b/],
-  ['Survey / questionnaire', /\bquestionnaire\w*\b|\bsurvey(?:ed|s)?\b/i],
+  ['Survey / questionnaire', /\bquestionnaire\w*\b|(?<!genome |sequence |sequencing |shotgun )\bsurvey(?:ed|s)?\b(?!\s+(?:of\s+)?(?:the\s+)?sequence)/i],
 ];
 
 const STATS: Array<[string, RegExp]> = [
