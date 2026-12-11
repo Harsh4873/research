@@ -1,8 +1,11 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BookOpen,
   Download,
+  Highlighter,
+  FileText,
+  NotebookPen,
   ExternalLink,
   FileUp,
   Pencil,
@@ -14,7 +17,9 @@ import {
   Zap,
 } from 'lucide-react';
 import type { Mode, StudyMaterial, StudySet } from '../model';
-import { paperFrontMatter, paperSubtitle } from '../lib/paper-set';
+import { paperSubtitle } from '../lib/paper-set';
+import { PaperGuide } from './PaperGuide';
+import type { GuidePassage } from '../lib/paper-guide';
 import { NotesView } from './NotesView';
 import { ClaimsView, DataView, FindView, SkimView } from './PaperViews';
 import { ArticlePane, type PdfLoadStatus } from './ArticlePane';
@@ -22,6 +27,7 @@ import { NewTabLink } from './Inline';
 import { PdfPane, type LocateRequest } from './PdfPane';
 
 const TABS: { mode: Mode; label: string; icon: typeof BookOpen }[] = [
+  { mode: 'explain', label: 'Explain', icon: NotebookPen },
   { mode: 'skim', label: 'Skim', icon: Zap },
   { mode: 'notes', label: 'Notes', icon: BookOpen },
   { mode: 'data', label: 'Data', icon: Table2 },
@@ -69,20 +75,43 @@ export function PaperReader({
   const [refreshNote, setRefreshNote] = useState<string | null>(null);
   const [locate, setLocate] = useState<LocateRequest | null>(null);
   const [pane, setPane] = useState<'doc' | 'tools'>('doc');
-  const [format, setFormat] = useState<'text' | 'pdf'>('text');
+  const [preferredFormat, setFormat] = useState<'auto' | 'text' | 'pdf'>('auto');
+  const format = preferredFormat === 'auto' ? (pdfStatus === 'ready' && pdfBytes ? 'pdf' : 'text') : preferredFormat;
+  const docRef = useRef<HTMLElement>(null);
+  const [highlight, setHighlight] = useState<GuidePassage | null>(null);
+  const [selected, setSelected] = useState<GuidePassage | null>(null);
+
+  useEffect(() => {
+    const capture = () => {
+      const selection = window.getSelection();
+      const range = selection?.rangeCount && !selection.isCollapsed ? selection.getRangeAt(0) : null;
+      const region = (node: Node) => (node instanceof Element ? node : node.parentElement)?.closest('.article, .pdf-text-layer');
+      if (!range || !docRef.current?.contains(range.commonAncestorContainer) || !region(range.startContainer) || !region(range.endContainer)) {
+        setHighlight(null);
+        return;
+      }
+      const text = selection?.toString().replace(/\s+/g, ' ').trim() ?? '';
+      const page = region(range.startContainer)?.closest<HTMLElement>('[data-page]')?.dataset.page;
+      setHighlight(text ? { id: 'selection', section: page ? `Selection · page ${page}` : 'Selected text', text } : null);
+    };
+    document.addEventListener('selectionchange', capture);
+    return () => document.removeEventListener('selectionchange', capture);
+  }, []);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const front = paperFrontMatter(set.markdown);
+  const front = material.doc.meta ?? {};
   const subtitle = paperSubtitle(front);
-  const active = TABS.some((tab) => tab.mode === mode) ? mode : 'skim';
+  const publisherPdf = front.pdfurl && /^https:\/\//i.test(front.pdfurl) ? front.pdfurl :
+    front.pmcid && /^PMC\d+$/i.test(front.pmcid) ? `https://europepmc.org/articles/${front.pmcid}?pdf=render` : undefined;
+  const active = TABS.some((tab) => tab.mode === mode) ? mode : 'explain';
   const abstractOnly = /PubMed abstract/i.test(front.source ?? '');
   const refreshTitle = abstractOnly
     ? 'Re-fetch this paper. The full text may be available now'
     : 'Re-fetch this paper from its source';
 
-  const jump = (text: string) => {
+  const jump = (text: string, reveal = true) => {
     setLocate({ text, id: Date.now() });
-    setPane('doc');
+    if (reveal) setPane('doc');
   };
 
   const chooseFormat = (next: 'text' | 'pdf') => {
@@ -94,19 +123,30 @@ export function PaperReader({
 
   return (
     <div className="paper-reader" data-pane={pane}>
-      <section className="reader-doc" aria-label="Paper">
+      <section ref={docRef} className="reader-doc" aria-label="Paper">
         <div className="reader-doc-bar">
           <button type="button" className="btn btn-ghost btn-sm reader-doc-back" onClick={onBack}>
             <ArrowLeft size={16} aria-hidden /> {backLabel}
           </button>
           <div className="reader-format" role="group" aria-label="Paper format">
-            <button type="button" className={format === 'text' ? 'reader-switch-on' : ''} aria-pressed={format === 'text'} onClick={() => chooseFormat('text')}>
-              Text
-            </button>
             <button type="button" className={format === 'pdf' ? 'reader-switch-on' : ''} aria-pressed={format === 'pdf'} onClick={() => chooseFormat('pdf')}>
-              PDF
+              Original PDF
+            </button>
+            <button type="button" className={format === 'text' ? 'reader-switch-on' : ''} aria-pressed={format === 'text'} onClick={() => chooseFormat('text')}>
+              Article text
             </button>
           </div>
+          {highlight && (
+            <button type="button" className="btn btn-primary btn-sm" disabled={highlight.text.length > 12000}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                setSelected(highlight);
+                onNavigate('explain');
+                setPane('tools');
+              }}>
+              <Highlighter size={14} aria-hidden /> {highlight.text.length > 12000 ? 'Select up to 12,000 characters' : 'Use selection'}
+            </button>
+          )}
         </div>
         <div className="reader-switch" role="group" aria-label="Show">
           <button type="button" className={pane === 'doc' ? 'reader-switch-on' : ''} aria-pressed={pane === 'doc'} onClick={() => setPane('doc')}>
@@ -128,6 +168,7 @@ export function PaperReader({
                   : 'Opening the PDF…'}
             </p>
             <p>
+              <button type="button" className="link-btn" onClick={() => fileRef.current?.click()}>Add a PDF</button>{' · '}
               <button type="button" className="link-btn" onClick={() => chooseFormat('text')}>
                 Read the text
               </button>
@@ -146,7 +187,7 @@ export function PaperReader({
             doc={material.doc}
             locate={locate}
             status={pdfStatus}
-            onFile={onAttachPdf}
+            onFile={(file) => { setFormat('auto'); onAttachPdf(file); }}
             onRetry={onRetryPdf}
           />
         )}
@@ -202,6 +243,16 @@ export function PaperReader({
                   <RefreshCw size={16} aria-hidden className={refreshing ? 'spin' : undefined} />
                 </button>
               ) : null}
+              <button type="button" className="icon-btn" title="Download Markdown" aria-label="Download Markdown" onClick={() => {
+                const url = URL.createObjectURL(new Blob([set.markdown], { type: 'text/markdown' }));
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = (set.title.replace(/[^\w-]+/g, '-').slice(0, 80) || 'paper') + '.md';
+                link.click();
+                window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+              }}>
+                <FileText size={16} aria-hidden />
+              </button>
               <button type="button" className="icon-btn" title="Export as JSON" aria-label="Export as JSON" onClick={onExport}>
                 <Download size={16} aria-hidden />
               </button>
@@ -212,7 +263,10 @@ export function PaperReader({
           </div>
           <h1 className="reader-title">{set.title}</h1>
           <div className="reader-meta">
+            {abstractOnly && <span>{material.doc.blocks.some((block) => block.type === 'heading' && /^abstract$/i.test(block.text)) ? 'Abstract only' : 'Citation only'}</span>}
+            {front.textlayer === 'empty' && <span>Scanned PDF</span>}
             {subtitle && <span>{subtitle}</span>}
+            {publisherPdf && <NewTabLink href={publisherPdf}>Source PDF <ExternalLink size={11} aria-hidden /></NewTabLink>}
             {front.doi && (
               <NewTabLink href={`https://doi.org/${front.doi}`}>
                 DOI <ExternalLink size={11} aria-hidden />
@@ -236,7 +290,7 @@ export function PaperReader({
             hidden
             onChange={(event) => {
               const file = event.target.files?.[0];
-              if (file) onAttachPdf(file);
+              if (file) { setFormat('auto'); onAttachPdf(file); }
               event.target.value = '';
             }}
           />
@@ -317,6 +371,7 @@ export function PaperReader({
         </nav>
 
         <div className="reader-body">
+          {active === 'explain' && <PaperGuide doc={material.doc} selected={selected} clearSelection={() => setSelected(null)} onLocate={jump} />}
           {active === 'notes' && <NotesView material={material} markdown={set.markdown} onAddNote={onAddNote} />}
           {active === 'data' && <DataView doc={material.doc} pmcid={front.pmcid} setId={set.id} onLocate={jump} />}
           {active === 'claims' && <ClaimsView doc={material.doc} pmcid={front.pmcid} setId={set.id} onLocate={jump} />}

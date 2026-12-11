@@ -50,6 +50,8 @@ export interface PaperFrontMatter {
   pmid?: string;
   pmcid?: string;
   source?: string;
+  textlayer?: string;
+  pdfurl?: string;
   license?: string;
   keywords?: string;
 }

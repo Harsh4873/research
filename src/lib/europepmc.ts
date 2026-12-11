@@ -223,9 +223,9 @@ export class PdfDownloadError extends Error {
  * `strict` throws on network errors, 429, and 5xx so the reader can tell
  * "download failed" from "no file". Lookup keeps the lenient path.
  */
-async function fetchPdfBuffer(url: string, signal?: AbortSignal, strict = false): Promise<ArrayBuffer | null> {
+export async function fetchPdfBuffer(url: string, signal?: AbortSignal, strict = false): Promise<ArrayBuffer | null> {
   try {
-    const response = await fetch(url, { signal, redirect: 'follow' });
+    const response = await fetch(url, { signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
     if (response.status === 404) return null;
     if (!response.ok) {
       if (strict && (response.status === 429 || response.status >= 500)) throw new PdfDownloadError();
@@ -384,14 +384,15 @@ export interface LookupResult extends PaperConversion {
  * Download the open-access PDF for a PMC article, when the browser is allowed to read it.
  * Returns null for paywalled files, HTML walls, and network failures.
  */
-export async function fetchOpenAccessPdf(pmcid: string, signal?: AbortSignal): Promise<ArrayBuffer | null> {
-  const id = normalizePmcid(pmcid);
-  const urls = [
+export async function fetchOpenAccessPdf(pmcid: string | undefined, signal?: AbortSignal, publisherPdf?: string): Promise<ArrayBuffer | null> {
+  const id = pmcid && normalizePmcid(pmcid);
+  const urls = id ? [
     `https://europepmc.org/articles/${id}?pdf=render`,
     `https://europepmc.org/backend/ptpmcrender.fcgi?accid=${id}&blobtype=pdf`,
-  ];
+  ] : [];
   let failed = false;
-  for (const url of urls) {
+  if (publisherPdf && /^https:\/\//i.test(publisherPdf)) urls.unshift(publisherPdf);
+  for (const url of new Set(urls)) {
     try {
       const buf = await fetchPdfBuffer(url, signal, true);
       if (buf) return buf;
@@ -432,6 +433,7 @@ export async function lookupPaper(id: PaperId, signal?: AbortSignal): Promise<Lo
   if (id.kind === 'pmid' && !meta.pmid) meta.pmid = id.value;
 
   const pmcid = meta.pmcid;
+  const pdfUrls = openAccessPdfUrls(record, pmcid);
   // Try whenever the article has a PMC identifier at all. `inEPMC: N` is
   // exactly the author-manuscript case, where Europe PMC holds no full text
   // but NCBI does, so gating on it was throwing away the papers most likely
@@ -453,6 +455,7 @@ export async function lookupPaper(id: PaperId, signal?: AbortSignal): Promise<Lo
         pmcid,
         doi: meta.doi,
         sourceNote: `${archive} full text (JATS) · ${pmcid}`,
+        pdfUrl: pdfUrls[0],
       });
       if (jatsIsFullText(converted, source.xml)) {
         // Prefer search metadata for fields the XML leaves blank.
@@ -475,7 +478,7 @@ export async function lookupPaper(id: PaperId, signal?: AbortSignal): Promise<Lo
     }
   }
 
-  const pdfUrls = openAccessPdfUrls(record, pmcid);
+  let scannedPdf: ArrayBuffer | undefined;
   let pdfAttempted = false;
   for (const url of pdfUrls) {
     pdfAttempted = true;
@@ -485,22 +488,14 @@ export async function lookupPaper(id: PaperId, signal?: AbortSignal): Promise<Lo
       const { pdfToMarkdown } = await import('./pdf-import');
       const converted = await pdfToMarkdown(buf, {
         fallbackTitle: meta.title,
+        knownPaper: meta,
         signal,
         sourceNote: meta.pmid ? `Open access PDF · PMID ${meta.pmid}` : 'Open access PDF',
       });
-      const substantial = converted.counts.sections > 0 || converted.markdown.length > 1500;
-      if (!substantial) continue;
-      converted.meta = {
-        ...converted.meta,
-        title: meta.title || converted.meta.title,
-        journal: converted.meta.journal ?? meta.journal,
-        year: converted.meta.year ?? meta.year,
-        doi: converted.meta.doi ?? meta.doi,
-        pmid: converted.meta.pmid ?? meta.pmid,
-        pmcid: converted.meta.pmcid ?? meta.pmcid,
-        authors: meta.authors.length > 0 ? meta.authors : converted.meta.authors,
-        keywords: converted.meta.keywords.length > 0 ? converted.meta.keywords : meta.keywords,
-      };
+      if (!converted.hasText) {
+        scannedPdf = buf;
+        continue;
+      }
       return {
         ...converted,
         fullText: true,
@@ -513,7 +508,7 @@ export async function lookupPaper(id: PaperId, signal?: AbortSignal): Promise<Lo
     }
   }
 
-  if (archiveError) throw archiveError;
+  if (archiveError && !scannedPdf) throw archiveError;
 
   let abstractText = record.abstractText;
   if (!abstractText && meta.pmid) abstractText = await ncbiAbstract(meta.pmid, signal);
@@ -531,6 +526,7 @@ export async function lookupPaper(id: PaperId, signal?: AbortSignal): Promise<Lo
   return {
     ...conversion,
     fullText: false,
-    openAccessNote: note,
+    openAccessNote: scannedPdf ? 'The original PDF is a scan. The reading tools use the available article metadata and abstract.' : note,
+    pdf: scannedPdf,
   };
 }

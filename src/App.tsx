@@ -28,7 +28,7 @@ import { SetShell } from './components/SetShell';
 import { SyncMenu } from './components/SyncMenu';
 import { ReviewView, type BulkOutcome, type ImportStatus, type PaperDraft } from './components/ReviewView';
 import { appendPaperNote, applyPaperRefresh, createPaperSet, isPaperSet, paperFrontMatter, paperIdentity } from './lib/paper-set';
-import { parsePaperId, parsePaperIds, describePaperId } from './lib/paper-id';
+import { parsePaperId, describePaperId, type PaperId } from './lib/paper-id';
 import { deletePdf, getPdf, putPdf } from './lib/pdf-store';
 import { delay } from './lib/delay';
 
@@ -71,7 +71,7 @@ function parseHash(): Route {
   if (parts[0] === 'set' && parts[1]) {
     const mode = (MODES as readonly string[]).includes(parts[2])
       ? (parts[2] as Mode)
-      : 'skim';
+      : 'explain';
     return { view: 'set', setId: parts[1], mode };
   }
   // Flashcards moved to harsh.bet/quizlet/; old hashes land on papers.
@@ -107,6 +107,7 @@ export default function App() {
     bytes: ArrayBuffer | null;
   }>({ id: '', status: 'missing', bytes: null });
   const pdfToken = useRef(0);
+  const attachingToken = useRef<number | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>({ state: 'off' });
   const cloudRef = useRef<CloudEngine | null>(null);
 
@@ -284,39 +285,43 @@ export default function App() {
     if (route.view === 'set' && route.setId === set.id) navigate('/papers');
   };
 
-  /** Review: resolve a PMID / PMCID / DOI into study markdown. */
-  const lookupPaper = async (query: string, onStatus: ImportStatus): Promise<PaperDraft> => {
-    const id = parsePaperId(query);
-    if (!id) throw new Error('That does not look like a PMID, PMCID, or DOI.');
-    onStatus(`Looking up ${describePaperId(id)}…`);
-    const { lookupPaper: lookup } = await import('./lib/europepmc');
-    const result = await lookup(id);
-    onStatus('Building study material…');
-    return { ...result, note: result.openAccessNote };
-  };
-
-  /** Review: read a PDF entirely on this device. */
-  const importPdf = async (file: File, onStatus: ImportStatus): Promise<PaperDraft> => {
-    onStatus('Opening the PDF…');
-    const { pdfToMarkdown } = await import('./lib/pdf-import');
-    const pdf = await file.arrayBuffer();
+  const readPdf = async (pdf: ArrayBuffer, title: string, onStatus: ImportStatus, source?: URL): Promise<PaperDraft> => {
+    const { pdfToMarkdown, publicArchivePdfUrl } = await import('./lib/pdf-import');
     const conversion = await pdfToMarkdown(pdf, {
-      fallbackTitle: file.name,
+      fallbackTitle: title,
+      pdfUrl: source && publicArchivePdfUrl(source),
       onProgress: ({ page, pages, sections }) =>
         onStatus(`Reading page ${page} of ${pages}…`, { sections }),
     });
-    onStatus('Building the skim…');
-    return {
-      ...conversion,
-      fullText: true,
-      pdf,
-      note: 'Extracted from your PDF on this device. Layout-based extraction is best effort. Use the pencil icon to fix anything that came out wrong.',
-    };
+    return { ...conversion, fullText: conversion.hasText, pdf };
+  };
+
+  const importPdf = async (file: File, onStatus: ImportStatus): Promise<PaperDraft> => {
+    onStatus('Opening the PDF…');
+    return readPdf(await file.arrayBuffer(), file.name, onStatus);
+  };
+
+  const lookupPaper = async (source: PaperId | URL, onStatus: ImportStatus): Promise<PaperDraft> => {
+    const { lookupPaper: lookup } = await import('./lib/europepmc');
+    if (source instanceof URL) {
+      onStatus('Opening the paper link…');
+      const { resolvePaperLink } = await import('./lib/paper-link');
+      const linked = await resolvePaperLink(source);
+      if (linked.pdf) {
+        const filename = decodeURIComponent(linked.url.pathname).split('/').filter(Boolean).pop();
+        return readPdf(linked.pdf, filename || 'Linked paper', onStatus, linked.url);
+      }
+      if (!linked.id) {
+        throw new Error('This link did not return a PDF the browser can read. Download the PDF and drop it here, or paste the paper’s DOI or PubMed link.');
+      }
+      source = linked.id;
+    }
+    onStatus(`Looking up ${describePaperId(source)}…`);
+    return lookup(source);
   };
 
   /** Review: resolve a whole reference list, one paper at a time. */
-  const lookupPapers = async (text: string, onStatus: ImportStatus, signal?: AbortSignal): Promise<BulkOutcome> => {
-    const found = parsePaperIds(text);
+  const lookupPapers = async (found: PaperId[], onStatus: ImportStatus, signal?: AbortSignal): Promise<BulkOutcome> => {
     const ids = found.slice(0, MAX_BULK_LOOKUPS);
     const { lookupPaper: lookup } = await import('./lib/europepmc');
     const drafts: PaperDraft[] = [];
@@ -346,7 +351,7 @@ export default function App() {
         const identity = paperIdentity(result.meta);
         if (seen.has(identity)) continue;
         seen.add(identity);
-        drafts.push({ ...result, note: result.openAccessNote });
+        drafts.push(result);
       } catch (error) {
         if (signal?.aborted || (error as Error)?.name === 'AbortError') {
           failures.push(stopped);
@@ -371,15 +376,18 @@ export default function App() {
     return read(file);
   };
 
-  const savePaper = async (draft: PaperDraft) => {
+  const savePaper = (draft: PaperDraft) => {
     const created = createPaperSet(
       draft.meta.title,
       draft.markdown,
       nextDataTimestamp(dataRef.current),
     );
-    if (draft.pdf) await storePdf(created.id, draft.pdf);
+    if (draft.pdf) {
+      setPdfSession({ id: created.id, status: 'ready', bytes: draft.pdf });
+      void storePdf(created.id, draft.pdf);
+    }
     setData((d) => upsertSet(d, created));
-    navigate(`/set/${created.id}/skim`);
+    navigate(`/set/${created.id}/explain`);
   };
 
   /**
@@ -395,17 +403,35 @@ export default function App() {
     const id = parsePaperId(identifier);
     if (!id) return 'This paper has no identifier to re-fetch it by.';
 
+    const token = pdfToken.current;
+    if (attachingToken.current === token) return 'A PDF is being attached. Try refreshing again when it opens.';
+    const currentPaper = () => {
+      const route = parseHash();
+      return pdfToken.current === token && route.view === 'set' && route.setId === set.id &&
+        dataRef.current.sets.some((paper) => paper.id === set.id);
+    };
     const wasAbstractOnly = /PubMed abstract/i.test(front.source ?? '');
     try {
       const { lookupPaper: lookup } = await import('./lib/europepmc');
       const result = await lookup(id);
+      // Fill a missing original without replacing a local attachment. A newer
+      // attachment or navigation owns its reader session as soon as it starts.
+      const newPdf = result.pdf && !(pdfSession.id === set.id && pdfSession.bytes) && !(await getPdf(set.id))
+        ? result.pdf : null;
+      if (!currentPaper()) return 'The paper changed during refresh.';
+      if (newPdf) {
+        pdfToken.current += 1;
+        setPdfSession({ id: set.id, bytes: newPdf, status: 'ready' });
+        void storePdf(set.id, newPdf);
+      }
       if (wasAbstractOnly === false && !result.fullText) {
         return 'The source only offered the abstract this time, so the saved copy was kept.';
       }
       // Merge inside the updater against the live copy, so notes written while
       // the request was in flight survive the refresh.
       setData((d) => {
-        const current = d.sets.find((candidate) => candidate.id === set.id) ?? set;
+        const current = d.sets.find((candidate) => candidate.id === set.id);
+        if (!current) return d;
         const merged = applyPaperRefresh(current.markdown, result.markdown);
         if (merged.trim() === current.markdown.trim()) return d;
         return upsertSet(d, { ...current, markdown: merged, updatedAt: nextDataTimestamp(d) });
@@ -501,15 +527,19 @@ export default function App() {
     if (route.view === 'set' && !activeSet) navigate('/papers');
   }, [route, activeSet]);
 
+  const activeFront = activeSet && paperFrontMatter(activeSet.markdown);
   const activePdfKey = activeSet
-    ? `${activeSet.id}\n${paperFrontMatter(activeSet.markdown).pmcid ?? ''}`
+    ? `${activeSet.id}\n${activeFront?.pmcid ?? ''}\n${activeFront?.pdfurl ?? ''}`
     : '';
 
   useEffect(() => {
     if (!activeSet) return;
     const setId = activeSet.id;
-    const pmcid = paperFrontMatter(activeSet.markdown).pmcid ?? '';
     const token = ++pdfToken.current;
+    if (pdfSession.id === setId && pdfSession.bytes) {
+      return () => { pdfToken.current += 1; };
+    }
+    const pmcid = activeFront?.pmcid;
     const controller = new AbortController();
     const keepExisting = (fallback: 'missing' | 'error') => {
       setPdfSession((prev) => (prev.id === setId && prev.bytes ? prev : { id: setId, status: fallback, bytes: null }));
@@ -521,14 +551,14 @@ export default function App() {
         setPdfSession({ id: setId, status: 'ready', bytes: local });
         return;
       }
-      if (!pmcid) {
+      if (!pmcid && !activeFront?.pdfurl) {
         keepExisting('missing');
         return;
       }
       setPdfSession((prev) => (prev.id === setId && prev.bytes ? prev : { id: setId, status: 'checking', bytes: null }));
       try {
         const { fetchOpenAccessPdf } = await import('./lib/europepmc');
-        const remote = await fetchOpenAccessPdf(pmcid, controller.signal);
+        const remote = await fetchOpenAccessPdf(pmcid, controller.signal, activeFront?.pdfurl);
         if (pdfToken.current !== token) return;
         if (!remote) {
           keepExisting('missing');
@@ -543,7 +573,10 @@ export default function App() {
         keepExisting('error');
       }
     })();
-    return () => controller.abort();
+    return () => {
+      pdfToken.current += 1;
+      controller.abort();
+    };
     // pmcid is part of activePdfKey. pdfNonce retries a failed download.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activePdfKey, pdfNonce]);
@@ -551,10 +584,39 @@ export default function App() {
   const attachPdf = async (file: File) => {
     if (!activeSet) return;
     const token = ++pdfToken.current;
-    const bytes = await file.arrayBuffer();
-    await storePdf(activeSet.id, bytes);
-    if (pdfToken.current !== token) return;
-    setPdfSession({ id: activeSet.id, status: 'ready', bytes });
+    attachingToken.current = token;
+    try {
+      const bytes = await file.arrayBuffer();
+      const { pdfToMarkdown } = await import('./lib/pdf-import');
+      const front = paperFrontMatter(activeSet.markdown);
+      const conversion = await pdfToMarkdown(bytes, {
+        fallbackTitle: file.name,
+        knownPaper: {
+          title: activeSet.title, journal: front.journal, year: front.year,
+          pmid: front.pmid, pmcid: front.pmcid, doi: front.doi, license: front.license,
+          authors: front.authors?.split(/,\s*/), keywords: front.keywords?.split(/,\s*/),
+        },
+      });
+      if (pdfToken.current !== token) return;
+      setPdfSession({ id: activeSet.id, status: 'ready', bytes });
+      void storePdf(activeSet.id, bytes);
+      // Keep published structured text when it is already present. A searchable
+      // attachment can supply the body for an abstract or an earlier PDF import.
+      if (conversion.hasText && /abstract|PDF import|open access PDF/i.test(front.source ?? '')) {
+        setData((d) => {
+          const current = d.sets.find((item) => item.id === activeSet.id);
+          if (!current) return d;
+          const markdown = applyPaperRefresh(current.markdown, conversion.markdown);
+          return upsertSet(d, { ...current, markdown, updatedAt: nextDataTimestamp(d) });
+        });
+      }
+    } catch (error) {
+      if (pdfToken.current !== token) return;
+      setNotice((error as Error)?.message || 'This PDF could not be opened.');
+      setPdfNonce((n) => n + 1);
+    } finally {
+      if (attachingToken.current === token) attachingToken.current = null;
+    }
   };
 
   const pdfBytes = activeSet && pdfSession.id === activeSet.id ? pdfSession.bytes : null;
@@ -657,7 +719,7 @@ export default function App() {
             onReadReferenceFile={readReferenceFile}
             onSave={savePaper}
             onSaveMany={savePapers}
-            onOpen={(set) => navigate(`/set/${set.id}/skim`)}
+            onOpen={(set) => navigate(`/set/${set.id}/explain`)}
             onDelete={removeSet}
             onExport={exportSet}
           />

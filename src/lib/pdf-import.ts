@@ -71,6 +71,24 @@ export interface PdfImportOptions {
   fallbackTitle?: string;
   /** Provenance line written into YAML front matter. */
   sourceNote?: string;
+  /** A public archive URL that another device can use to fetch the paper. */
+  pdfUrl?: string;
+  /** Catalogue metadata for a PDF attached to a known article. */
+  knownPaper?: Partial<PaperMeta>;
+}
+
+// Rebuild canonical public archive routes from article IDs. Pasted download URLs
+// can contain private access tokens in their path, query string, or fragment.
+export function publicArchivePdfUrl(url: URL): string | undefined {
+  if (url.protocol !== 'https:' || url.port || url.username || url.password) return;
+  if (url.hostname === 'arxiv.org') {
+    const id = url.pathname.match(/^\/(?:abs|pdf)\/((?:\d{4}\.\d{4,5}|[a-z.-]+\/\d{7})(?:v\d+)?)(?:\.pdf)?\/?$/i)?.[1];
+    if (id) return `https://arxiv.org/pdf/${id}`;
+  }
+  if (['europepmc.org', 'pmc.ncbi.nlm.nih.gov', 'www.ncbi.nlm.nih.gov'].includes(url.hostname)) {
+    const id = url.pathname.match(/^\/(?:pmc\/)?articles?\/(?:PMC\/)?(PMC\d+)(?:\/|$)/i)?.[1];
+    if (id) return `https://europepmc.org/articles/${id.toUpperCase()}?pdf=render`;
+  }
 }
 
 const DOI_IN_TEXT = /\b(10\.\d{4,9}\/[^\s"'<>,;]+)/;
@@ -130,7 +148,7 @@ export function guessFrontMatter(firstPageLines: PdfLine[], fallbackTitle: strin
 }
 
 /** Extract study markdown from a PDF file entirely in the browser. */
-export async function pdfToMarkdown(file: File | ArrayBuffer, options: PdfImportOptions = {}): Promise<PaperConversion> {
+export async function pdfToMarkdown(file: File | ArrayBuffer, options: PdfImportOptions = {}): Promise<PaperConversion & { hasText: boolean }> {
   const pdfjs = await loadPdfjs();
   const data = file instanceof ArrayBuffer ? file : await file.arrayBuffer();
   // Copy before handing the bytes to the worker. The worker may detach its view,
@@ -141,23 +159,33 @@ export async function pdfToMarkdown(file: File | ArrayBuffer, options: PdfImport
   try {
     const pageCount = Math.min(doc.numPages, MAX_PAGES);
     const pageLines: PdfLine[][] = [];
-    let pageWidth = 612;
+    const skippedPages: number[] = [];
 
     for (let pageNumber = 1; pageNumber <= pageCount; pageNumber++) {
-      if (options.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-      const page = await doc.getPage(pageNumber);
-      const viewport = page.getViewport({ scale: 1 });
-      pageWidth = viewport.width;
-      const content = await page.getTextContent();
-      const styles = (content.styles ?? {}) as Record<string, { fontFamily?: string }>;
-      const spans: PdfSpan[] = [];
-      for (const item of content.items as TextItemLike[]) {
-        const span = spanFromItem(item, styles, viewport.height);
-        if (span) spans.push(span);
+      options.signal?.throwIfAborted();
+      let page: Awaited<ReturnType<typeof doc.getPage>> | undefined;
+      try {
+        page = await doc.getPage(pageNumber);
+        const viewport = page.getViewport({ scale: 1 });
+        const content = await page.getTextContent();
+        const styles = (content.styles ?? {}) as Record<string, { fontFamily?: string }>;
+        const spans: PdfSpan[] = [];
+        for (const item of content.items as TextItemLike[]) {
+          const span = spanFromItem(item, styles, viewport.height);
+          if (span) spans.push(span);
+        }
+        const pdfPage: PdfPage = { page: pageNumber, width: viewport.width, height: viewport.height, spans };
+        pageLines.push(orderColumns(buildLines(pdfPage), viewport.width));
+      } catch (error) {
+        options.signal?.throwIfAborted();
+        if (error instanceof Error && error.name === 'AbortError') throw error;
+        // Keep page numbers aligned when one page has a damaged text stream.
+        pageLines.push([]);
+        skippedPages.push(pageNumber);
+      } finally {
+        page?.cleanup();
       }
-      const pdfPage: PdfPage = { page: pageNumber, width: viewport.width, height: viewport.height, spans };
-      pageLines.push(orderColumns(buildLines(pdfPage), viewport.width));
-      page.cleanup();
+      options.signal?.throwIfAborted();
       const soFar = pageLines.flat();
       options.onProgress?.({
         page: pageNumber,
@@ -203,13 +231,17 @@ export async function pdfToMarkdown(file: File | ArrayBuffer, options: PdfImport
       .map((name) => name.trim())
       .filter((name) => name.length >= 3 && name.length < 60);
 
+    const known = options.knownPaper;
     const meta: PaperMeta = {
-      title: title.replace(/\s+/g, ' ').trim(),
-      authors: authors.length > 0 ? authors : guessed.authors,
-      year: allText.match(/\b(19|20)\d{2}\b/)?.[0],
-      doi,
-      pmid,
-      keywords: (info.Keywords ?? '')
+      title: known?.title || title.replace(/\s+/g, ' ').trim(),
+      authors: known?.authors?.length ? known.authors : authors.length > 0 ? authors : guessed.authors,
+      year: known?.year || allText.match(/\b(19|20)\d{2}\b/)?.[0],
+      doi: known?.doi || doi,
+      pmid: known?.pmid || pmid,
+      pmcid: known?.pmcid,
+      journal: known?.journal,
+      license: known?.license,
+      keywords: known?.keywords?.length ? known.keywords : (info.Keywords ?? '')
         .split(/[,;]/)
         .map((word) => word.trim())
         .filter(Boolean)
@@ -217,13 +249,17 @@ export async function pdfToMarkdown(file: File | ArrayBuffer, options: PdfImport
     };
 
     const built = buildMarkdown(lines);
+    const hasText = !!built.markdown.trim();
     const header = [
       buildFrontMatter(meta, {
         source: options.sourceNote ?? `PDF import · ${doc.numPages} page${doc.numPages === 1 ? '' : 's'}`,
+        textlayer: hasText ? undefined : skippedPages.length ? 'unreadable' : 'empty',
+        pdfurl: options.pdfUrl,
       }),
       `# ${meta.title}`,
       citationLine(meta),
     ];
+    if (skippedPages.length) header.push(`> Text extraction failed on ${skippedPages.length === 1 ? 'page' : 'pages'} ${skippedPages.join(', ')}. See the original PDF for those pages.`);
     if (meta.keywords.length > 0) header.push(`_Keywords: ${meta.keywords.join(', ')}._`);
     if (doc.numPages > MAX_PAGES) {
       header.push(`_Only the first ${MAX_PAGES} pages of this ${doc.numPages}-page document were imported._`);
@@ -245,6 +281,7 @@ export async function pdfToMarkdown(file: File | ArrayBuffer, options: PdfImport
         .trim() + '\n';
 
     return {
+      hasText,
       meta,
       markdown,
       counts: {

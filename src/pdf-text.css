@@ -1,0 +1,69 @@
+.pdf-stack > .pdf-page {
+  flex: none;
+  direction: ltr;
+}
+
+.pdf-page > canvas {
+  width: 100%;
+  height: 100%;
+}
+
+.pdf-page .pdf-page-num {
+  pointer-events: none;
+  user-select: none;
+}
+
+/* TextLayer places each run in unrotated page coordinates. */
+.pdf-text-layer {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  transform-origin: 0 0;
+  line-height: 1;
+  text-align: initial;
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+}
+
+.pdf-text-layer[data-main-rotation="90"] { transform: rotate(90deg) translateY(-100%); }
+.pdf-text-layer[data-main-rotation="180"] { transform: rotate(180deg) translate(-100%, -100%); }
+.pdf-text-layer[data-main-rotation="270"] { transform: rotate(270deg) translateX(-100%); }
+
+.pdf-text-layer :is(span, br) {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0 0;
+}
+
+.pdf-text-layer span:not(.markedContent) {
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1)) scale(calc(1 / var(--min-font-size)));
+}
+
+.pdf-text-layer .markedContent { display: contents; }
+.pdf-text-layer .pdf-text-hit { background: rgb(250 204 21 / 45%); }
+.pdf-text-layer ::selection { color: transparent; background: rgb(57 136 236 / 35%); }
+.pdf-text-layer br::selection { background: transparent; }
+
+.pdf-page-error {
+  position: relative;
+  margin: 0;
+  padding: 8px 12px;
+  background: var(--panel);
+  color: var(--text);
+}
+
+.pdf-page > canvas ~ .pdf-page-error {
+  position: absolute;
+  top: 0;
+}
+
+/* TextLayer adds this shared measurement canvas directly to the document body. */
+body > canvas.hiddenCanvasElement { display: none; }

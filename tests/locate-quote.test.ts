@@ -34,3 +34,9 @@ describe('findItemSpan', () => {
     expect(findItemSpan(items, 'Termination was rho dependent here.')).toEqual({ start: 0, end: 2 });
   });
 });
+
+it('locates non-English passages without losing accents, letters, or short words', () => {
+  const items = ['La dosis fue', 'menor en el grupo de comparación.'];
+  expect(findItemSpan(items, items.join(' '))).toEqual({ start: 0, end: 1 });
+  expect(findQuotePage(['対照群は同じでした。', '温度が低下した。'], '温度が低下した。')).toBe(1);
+});

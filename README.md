@@ -2,14 +2,14 @@
 
 Research is the owner's personal paper reader, published at `https://harsh.bet/research/` from the standalone `Harsh4873/research` repository. Flashcards live in [`Harsh4873/quizlet`](https://github.com/Harsh4873/quizlet) at `https://harsh.bet/quizlet/`.
 
-- **Papers** — give it a PMID, PMCID, DOI, or a PDF and read the paper fast: skim, notes, data, claims, and find.
+Upload a PDF or paste a paper link to open the original beside the reading guide. Select a passage to explain it, translate it into English, or ask a question that points back to the paper.
 
 Turning on Sync keeps papers on every signed-in device (phone and laptop).
 
 ## Review: read papers fast
 
-- Accepts a bare PMID, a PMCID, a DOI, or a pasted PubMed / PMC / Europe PMC / doi.org URL.
-- **Search your library**: the saved papers list filters as you type — by title, author, journal, year, PMID, PMCID, DOI, or any word in the paper's text (body matches show a snippet). Looking up an identifier you already saved offers to open it instead of fetching it again.
+- Accepts a PDF file, direct PDF link, arXiv abstract link, PMID, PMCID, DOI, or PubMed / PMC / Europe PMC / doi.org URL. When a publisher restricts PDF access, the reader shows the available article text or abstract and lets you attach your copy.
+- **Search your library**: the saved papers list filters as you type — by title, author, journal, year, PMID, PMCID, DOI, or any word in the paper's text (body matches show a snippet). Looking up a saved identifier reopens that paper.
 - **Bulk import**: paste a whole reference list, or drop a `.docx` / `.txt` / `.csv` / `.ris` of one. Every PMID, PMCID, and DOI in it is fetched, and the copies of a paper cited three different ways collapse into one set.
 - Fetches open-access full text from Europe PMC as JATS XML and converts it to Markdown: sectioned headings, structured abstract, tables with captions and footnotes, equations (LaTeX and MathML), figures with their published artwork, supplementary material, glossary, and references.
 - **Tables keep their shape.** A table is laid out on a grid before it becomes Markdown, so a cell that spans rows or columns is written at every position it covers and a two-row header is flattened into one (`Time point — 0 month`). Dropping a `rowspan` shifts every later row a column to the left, which quietly files values under the wrong heading; that no longer happens.
@@ -20,6 +20,7 @@ Turning on Sync keeps papers on every signed-in device (phone and laptop).
 - **PDF upload** for anything paywalled: the file is parsed on the device with PDF.js — column-aware line reconstruction, heading detection, running-head removal, table and equation heuristics, and caption capture. Nothing is uploaded.
 - Mines an abbreviations glossary from the prose, so `Operational taxonomic unit (OTU)` is defined for you.
 - Review is for **reading**, not drilling. A paper opens with its own tabs:
+  - **Explain** opens with a local plain-English reading and passage navigation. Translate and Ask use the selected passage or relevant excerpts. Supported browsers can translate to English on the device.
   - **Notes** — the whole paper as clean markdown, with every DOI, PMID, and PMC id clickable.
   - **Data** — every supplementary file (linked straight to its download), table, figure (artwork and caption, or a link when it cannot be shown), equation, and data-availability statement in one place.
   - **Claims** — the sentences where the authors say what they found, filtered by findings / conclusions / quantified results.
@@ -27,7 +28,11 @@ Turning on Sync keeps papers on every signed-in device (phone and laptop).
   - **Skim** — the paper in one pass (what was asked, what they did, what they found, what to watch for), then a section-by-section gist that prefers findings and numbers over the first sentence. Dropped PDFs stream these cards as headings appear.
 - Papers still sync and export like any other set. Exam flashcards live in Quizlet.
 
-All lookups use free, key-less public APIs (Europe PMC and NCBI E-utilities) straight from the browser; there is no backend.
+## Connect TAMU AI
+
+Open **Explain → Connect TAMU AI** in the reader and download the connector. In its folder, run `node tamu-reader.mjs` using Node.js 22 or newer. Enter your personal TAMU API key in the terminal, then enter the displayed pairing code in Research. Keep the terminal open while reading. [TAMU API key instructions](https://docs.tamus.ai/docs/prod/api-tool/create-and-test-api-key/)
+
+The connector asks TAMU which models the account can use and prefers Opus 5 when available. Explanations and translations send the current passage. Questions send up to twelve excerpts. **Run as I change passages** enables automatic requests. The university key stays in the connector’s memory. On devices without a connector, **Copy prompt** prepares the text for pasting into TAMU Chat.
 
 ## What it does
 

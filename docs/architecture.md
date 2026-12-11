@@ -1,6 +1,6 @@
 # Architecture
 
-Research is a client-side React + Vite single-page app for paper reading (skim, notes, data, claims, find); the deployed site is static files on GitHub Pages served under `/research/`. There is no app server. The only runtime network I/O is the optional Firebase sync (Google auth + Firestore), which stays completely unloaded until the user turns Sync on. Flashcards live in `Harsh4873/quizlet`.
+Research is a client-side React + Vite single-page app for paper reading (explain, skim, notes, data, claims, find); the deployed site is static files on GitHub Pages served under `/research/`. There is no app server. The browser fetches article sources and loads Firebase only for optional sync. Users can pair the reader with a personal TAMU connector bound to the loopback interface. The connector looks up the account’s models and submits questions or passages to TAMU. Flashcards live in `Harsh4873/quizlet`.
 
 ## Pipeline
 
@@ -62,7 +62,7 @@ PDF file           ─→ lib/pdf-import.ts   PDF.js text runs (lazy-loaded)
 - **Find** — a linear scan over blocks returning match ranges for highlighting, plus a numbers mode built on a measurement-shaped regex (p-values, effect sizes, percentages, units, ratios) that deliberately skips bare small integers, plain years, and digits belonging to identifiers.
 - **Skim** — a paper-level brief (asked / did / found / caveat) plus per-section gists. Sentences are scored (findings and numbers beat “this paper is organized”), apparatus headings are dropped, and PDF imports stream the same cards as pages are read.
 
-`SetShell` picks its tab set from the set id: `paper-` sets get Skim / Notes / Data / Claims / Find, everything else keeps the study modes. A paper with no mode in the hash opens on Skim. `components/Inline.tsx` turns DOIs, PMIDs, PMC ids, and bare URLs written as plain text into links, so existing sets gain clickable identifiers without being re-imported.
+`SetShell` picks its tab set from the set id: `paper-` sets get Explain / Skim / Notes / Data / Claims / Find, everything else keeps the study modes. A paper with no mode in the hash opens on Explain. `components/Inline.tsx` turns DOIs, PMIDs, PMC ids, and bare URLs written as plain text into links, so existing sets gain clickable identifiers without being re-imported.
 
 ## Naming
 
