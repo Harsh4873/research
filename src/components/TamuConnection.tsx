@@ -13,6 +13,19 @@ interface Session {
   canRetry: boolean;
 }
 
+const MODEL_KEY = 'research-tamu-model';
+
+/** Reuse the model picked last time on this device, when the account still offers it. */
+function withSavedModel(connection: ReaderConnection): ReaderConnection {
+  try {
+    const saved = localStorage.getItem(MODEL_KEY);
+    if (saved && connection.models.includes(saved)) return { ...connection, model: saved };
+  } catch {
+    // Storage can be unavailable in private windows; the default model still works.
+  }
+  return connection;
+}
+
 function emptySession(account: ReaderCredentialStore | null): Session {
   return { account, connection: null, saved: false, busy: !!account, error: '', canRetry: false };
 }
@@ -54,7 +67,7 @@ export function ReaderConnectionProvider({ children, account = null }: { childre
       if (key) {
         const existing = current.current.account === account ? current.current.connection : null;
         update(task, { saved: true, connection: existing?.apiKey === key ? existing : null });
-        const connection = existing?.apiKey === key ? existing : await connectReader(key, task.signal);
+        const connection = existing?.apiKey === key ? existing : withSavedModel(await connectReader(key, task.signal));
         update(task, { connection, error: '' });
       } else if (guest) {
         update(task, { connection: guest });
@@ -93,7 +106,7 @@ export function ReaderConnectionProvider({ children, account = null }: { childre
     const task = begin();
     update(task, { busy: true, error: '', canRetry: false });
     try {
-      const connection = await connectReader(key, task.signal);
+      const connection = withSavedModel(await connectReader(key, task.signal));
       if (task.signal.aborted) return;
       if (account) {
         update(task, { connection, saved: false, canRetry: true });
@@ -134,6 +147,7 @@ export function ReaderConnectionProvider({ children, account = null }: { childre
   };
   const selectModel = (model: string) => setSession(previous => {
     if (previous.account !== account || !previous.connection?.models.includes(model)) return previous;
+    try { localStorage.setItem(MODEL_KEY, model); } catch { /* not remembered, still used for this tab */ }
     return { ...previous, connection: { ...previous.connection, model } };
   });
   return <ConnectionContext.Provider value={{ ...visible, connect, disconnect, retry, selectModel }}>{children}</ConnectionContext.Provider>;
