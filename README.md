@@ -37,9 +37,9 @@ Turning on Sync keeps papers on every signed-in device (phone and laptop).
 
 ## Connect TAMU AI
 
-Open **Explain → Connect TAMU AI** in the reader and download the connector. In its folder, run `node tamu-reader.mjs` using Node.js 22 or newer. Enter your personal TAMU API key in the terminal, then enter the displayed pairing code in Research. Keep the terminal open while reading. [TAMU API key instructions](https://docs.tamus.ai/docs/prod/api-tool/create-and-test-api-key/)
+Open a paper, paste your personal **TAMU API key** at the top of **Explain**, and select **Connect & save** while signed in with Google Sync. The browser checks which models your account can use and selects Opus 5 when available. Firebase saves the key to that Google account and restores it on your other signed-in devices. Signing out clears it from the tab. **Disconnect and remove saved key** deletes the account copy. With Sync off, **Connect** keeps it in this tab. [TAMU API key instructions](https://docs.tamus.ai/docs/prod/api-tool/create-and-test-api-key/)
 
-The connector asks TAMU which models the account can use and prefers Opus 5 when available. Explanations and translations send the current passage. Questions send up to twelve excerpts. **Run as I change passages** enables automatic requests. The university key stays in the connector’s memory. On devices without a connector, **Copy prompt** prepares the text for pasting into TAMU Chat.
+Explanations and translations send the current passage directly to TAMU. Questions send up to twelve excerpts. Turn on **Run as I change passages** for automatic translation or explanation.
 
 ## What it does
 

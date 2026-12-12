@@ -20,7 +20,11 @@ export function PaperGuide({ doc, selected, clearSelection, onLocate }: GuidePro
   const [index, setIndex] = useState(0);
   const [mode, setMode] = useState<GuideMode>('explain');
   const [live, setLive] = useState(false);
+  const [question, setQuestion] = useState('');
   const { connection } = useReaderConnection();
+  useEffect(() => {
+    if (!connection) setLive(false);
+  }, [connection]);
   const position = Math.min(index, Math.max(0, passages.length - 1));
   const current = selected ?? passages[position];
   const changePassage = (next: number) => {
@@ -34,6 +38,7 @@ export function PaperGuide({ doc, selected, clearSelection, onLocate }: GuidePro
   return (
     <section className="paper-guide" aria-label="Reading guide">
       <h2>Reading guide</h2>
+      <TamuConnection />
       {current ? (
         <>
           <div className="guide-source">
@@ -62,13 +67,12 @@ export function PaperGuide({ doc, selected, clearSelection, onLocate }: GuidePro
           </div>
           {mode === 'translate' && !connection && <DeviceTranslation text={current.text} />}
           <GuideTask key={JSON.stringify([mode, current.id, current.text, connection?.model])}
-            mode={mode} current={current} passages={passages} onLocate={(text) => onLocate(text, true)}
+            mode={mode} current={current} passages={passages} question={question} setQuestion={setQuestion} onLocate={(text) => onLocate(text, true)}
             live={live && !!connection} onLive={setLive} />
         </>
       ) : (
         <p className="guide-hint">There’s no readable passage in this import. Select text in the original PDF, open a text-searchable copy, or look up the paper by DOI.</p>
       )}
-      <TamuConnection />
     </section>
   );
 }
@@ -78,13 +82,14 @@ interface TaskProps {
   current: GuidePassage;
   passages: GuidePassage[];
   onLocate: (text: string) => void;
+  question: string;
+  setQuestion: (text: string) => void;
   live: boolean;
   onLive: (enabled: boolean) => void;
 }
 
-function GuideTask({ mode, current, passages, onLocate, live, onLive }: TaskProps) {
+function GuideTask({ mode, current, passages, onLocate, live, onLive, question, setQuestion }: TaskProps) {
   const { connection } = useReaderConnection();
-  const [question, setQuestion] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [answer, setAnswer] = useState('');
   const [error, setError] = useState('');

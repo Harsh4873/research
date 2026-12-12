@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { GraduationCap, Monitor, Moon, Sun } from 'lucide-react';
 import type { AppData, Mode, StudyMaterial, StudySet, SyncStatus, Theme } from './model';
 import { MODES } from './model';
-import type { CloudEngine } from './lib/cloud';
+import type { CloudEngine, ReaderCredentialStore } from './lib/cloud';
+import { ReaderConnectionProvider } from './components/TamuConnection';
 import { extractStudyMaterial } from './lib/extract';
 import {
   deleteSet,
@@ -115,6 +116,7 @@ export default function App() {
   const attachingToken = useRef<number | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>({ state: 'off' });
   const cloudRef = useRef<CloudEngine | null>(null);
+  const [credentialStore, setCredentialStore] = useState<ReaderCredentialStore | null>(null);
 
   const noteLibrarySave = (uid: string | null, saved: boolean) => {
     if (preserveUnreadable.current) {
@@ -164,6 +166,7 @@ export default function App() {
     const { startCloud } = await import('./lib/cloud');
     const engine = startCloud({
       onStatus: setSyncStatus,
+      onCredentialStore: setCredentialStore,
       onAccount: (vaultId, legacyUid) => {
         const previousUid = activeAccountRef.current;
         if (previousUid === vaultId) return dataRef.current;
@@ -629,7 +632,7 @@ export default function App() {
 
   const themeIcon = data.theme === 'light' ? <Sun size={16} aria-hidden /> : data.theme === 'dark' ? <Moon size={16} aria-hidden /> : <Monitor size={16} aria-hidden />;
 
-  return (
+  const page = (
     <div className={`app-shell${route.view === 'set' ? ' app-shell-reader' : ''}`}>
       <header className="app-header">
         <div className="header-inner">
@@ -741,4 +744,5 @@ export default function App() {
       <FigureLightbox />
     </div>
   );
+  return <ReaderConnectionProvider account={credentialStore}>{page}</ReaderConnectionProvider>;
 }
