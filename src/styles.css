@@ -3798,9 +3798,24 @@ textarea.review-input {
 .guide-setup {
   margin-top: 8px;
 }
-.guide-setup ol {
-  margin: 0;
-  padding-left: 20px;
+.guide-key-form {
+  display: grid;
+  gap: 4px;
+}
+.guide-key-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.guide-key-row input {
+  flex: 1;
+  min-width: 0;
+}
+.guide-disconnect {
+  justify-self: start;
+}
+.guide-key-form a {
+  color: var(--accent-strong);
 }
 .guide-setup label {
   display: grid;

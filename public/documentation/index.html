@@ -325,18 +325,10 @@ footer .in{max-width:1180px;margin:0 auto;padding:24px 20px calc(32px + env(safe
     </section>
 
     <section id="guide-connector">
-      <h2>Optional connector for longer answers</h2>
-      <p>The built-in reading guide works offline. For written explanations, translations and answers, the Explain tab can pair with an optional <b>local connector</b>: a small Node.js 22 script, downloadable from the Explain tab, that you run on your own device with your own key for a university chat service. The key stays in the connector's memory and never reaches the page.</p>
-      <div class="flow">
-        <div class="step"><span class="k">You run</span><b>Connector</b><span>Listens on <code>127.0.0.1</code> only and prints a pairing code.</span></div>
-        <div class="arrow" aria-hidden="true"></div>
-        <div class="step"><span class="k">You enter</span><b>Pairing code</b><span>The page lists the models the account can use and picks a preferred one.</span></div>
-        <div class="arrow" aria-hidden="true"></div>
-        <div class="step"><span class="k">Request</span><b>Passages</b><span>Explain and Translate send the current passage; Ask sends up to 12 excerpts, labelled by section.</span></div>
-        <div class="arrow" aria-hidden="true"></div>
-        <div class="step"><span class="k">Answer</span><b>In the guide</b><span>Cites excerpt numbers. "Run as I change passages" makes it automatic.</span></div>
-      </div>
-      <p>Requests carry the pairing code as a bearer token, send no cookies or referrer and refuse redirects. Without a connector, <b>Copy prompt</b> builds the same instruction plus excerpts for pasting into a chat service yourself.</p>
+      <h2>Use TAMU AI in the reading guide</h2>
+      <p>Open <b>Explain</b>, paste your personal <b>TAMU API key</b>, and select <b>Connect &amp; save</b> when signed in with Google Sync. The reader sends the key directly to TAMU to load your available models. It selects Opus 5 when your account has access. <a href="https://docs.tamus.ai/docs/prod/api-tool/create-and-test-api-key/" target="_blank" rel="noopener noreferrer">Get a TAMU API key</a>.</p>
+      <p>Explain and Translate send the current passage. Ask sends your question and up to twelve labeled excerpts. Turn on <b>Run as I change passages</b> to translate or explain as you move through the paper.</p>
+      <p>Firebase remembers the key for your Google account and restores it on your other signed-in devices. Signing out clears it from the tab. <b>Disconnect and remove saved key</b> deletes it from your account. With Sync off, <b>Connect</b> uses the key for this tab.</p>
     </section>
 
     <section id="architecture">
@@ -394,7 +386,7 @@ footer .in{max-width:1180px;margin:0 auto;padding:24px 20px calc(32px + env(safe
       <div class="grid">
         <div class="card"><div class="ico">⌂</div><h4>On this device</h4><p>Your library in localStorage and PDFs in IndexedDB. Dropped PDFs are parsed locally and never uploaded.</p></div>
         <div class="card"><div class="ico">↗</div><h4>Sent to archives</h4><p>The identifiers you look up go to Europe PMC and NCBI; figure and PDF requests go to the archives that host them.</p></div>
-        <div class="card"><div class="ico">⇄</div><h4>Only if you choose</h4><p>Sync sends your library to a private Firestore vault. The connector sends passages to the service you configured.</p></div>
+        <div class="card"><div class="ico">⇄</div><h4>Only if you choose</h4><p>Sync sends your library to a private Firestore vault and saves a connected TAMU key separately for your Google account. Using TAMU AI sends the selected passages and your question to TAMU.</p></div>
         <div class="card"><div class="ico">🎙</div><h4>Speech</h4><p>Dictation and read-aloud use the browser's own speech features, which may use its speech service. No audio is stored.</p></div>
       </div>
       <p>There are no analytics and no tracking.</p>

@@ -16,6 +16,8 @@ import {
 import { authPersistenceReady, firebaseAuth, googleProvider, recallFirestore } from '../firebase';
 import type { AppData, SyncStatus } from '../model';
 import { resolveOwnerVault } from '../owner-vault';
+import { createReaderCredentialStore, type ReaderCredentialStore } from './reader-credential-store';
+export type { ReaderCredentialStore } from './reader-credential-store';
 import {
   applyRemoteProgress,
   applyRemoteSets,
@@ -38,6 +40,7 @@ import {
 
 export interface CloudHandlers {
   onStatus: (status: SyncStatus) => void;
+  onCredentialStore: (store: ReaderCredentialStore | null) => void;
   /** Switch browser-local state to the shared vault before listening. */
   onAccount: (vaultId: string, legacyUid: string) => AppData;
   /** Fold remote changes into app state; must return same-reference data when nothing changed. */
@@ -66,6 +69,9 @@ class CloudEngine {
   private authError: string | null = null;
   /** Invalidates an async token/provider check when the auth session changes. */
   private authRevision = 0;
+  private authEnabled = true;
+  private credentialSession: AbortController | null = null;
+  private credentialStore: ReaderCredentialStore | null = null;
 
   constructor(handlers: CloudHandlers) {
     this.handlers = handlers;
@@ -75,6 +81,7 @@ class CloudEngine {
   setHandlers(handlers: CloudHandlers) {
     this.handlers = handlers;
     this.handlers.onStatus(this.status);
+    this.handlers.onCredentialStore(this.credentialStore);
   }
 
   private setStatus(status: SyncStatus) {
@@ -90,11 +97,11 @@ class CloudEngine {
     // callback below reports a plain signed-out session. Keep the reason.
     await getRedirectResult(firebaseAuth).catch((error) => this.failAuth(error));
     onAuthStateChanged(firebaseAuth, (user) => {
-      const revision = ++this.authRevision;
+      const revision = this.clearCredentialSession();
       this.teardownListeners();
       this.user = null;
       this.vaultId = null;
-      if (!user) {
+      if (!user || !this.authEnabled) {
         if (this.authError) this.setStatus({ state: 'error', error: this.authError });
         else this.setStatus({ state: 'off' });
         return;
@@ -103,6 +110,14 @@ class CloudEngine {
       this.setStatus({ state: 'connecting', email: user.email ?? undefined });
       void this.activateUser(user, revision);
     });
+  }
+
+  private clearCredentialSession(): number {
+    this.credentialSession?.abort();
+    this.credentialSession = null;
+    this.credentialStore = null;
+    this.handlers.onCredentialStore(null);
+    return ++this.authRevision;
   }
 
   private async activateUser(user: User, revision: number) {
@@ -146,6 +161,13 @@ class CloudEngine {
       return;
     }
     if (revision !== this.authRevision || firebaseAuth.currentUser !== user) return;
+    const projectId = firebaseAuth.app.options.projectId;
+    if (projectId) {
+      this.credentialSession = new AbortController();
+      this.credentialStore = createReaderCredentialStore(projectId, user, this.credentialSession.signal,
+        () => revision === this.authRevision && firebaseAuth.currentUser === user);
+      this.handlers.onCredentialStore(this.credentialStore);
+    }
     this.latest = this.handlers.onAccount(membership.vaultId, user.uid);
     this.user = user;
     this.vaultId = membership.vaultId;
@@ -340,6 +362,7 @@ class CloudEngine {
   }
 
   async signIn(): Promise<void> {
+    this.authEnabled = true;
     this.authError = null;
     this.writeFailures = 0;
     this.readFailures = 0;
@@ -366,6 +389,8 @@ class CloudEngine {
 
   /** Sign out of the wrong account and reopen the Google picker. */
   async switchAccount(): Promise<void> {
+    this.authEnabled = false;
+    this.clearCredentialSession();
     this.teardownListeners();
     this.user = null;
     this.vaultId = null;
@@ -375,6 +400,9 @@ class CloudEngine {
   }
 
   async signOut(): Promise<void> {
+    this.authEnabled = false;
+    this.clearCredentialSession();
+    this.user = null;
     this.teardownListeners();
     this.authError = null;
     this.writeFailures = 0;

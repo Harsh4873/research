@@ -21,7 +21,8 @@ describe('opening a paper', () => {
     const html = reader(new ArrayBuffer(8));
     expect(html).toContain('Opening the PDF…');
     expect(html).toMatch(/<aside[^>]*aria-label="Paper tools"[\s\S]+Reading guide[\s\S]+At the start, the survey included 128 participants/);
-    expect(html).toContain('Connect TAMU AI');
+    expect(html).toContain('<label for="tamu-api-key">TAMU API key</label>');
+    expect(html).toContain('id="tamu-api-key" type="password"');
   });
 
   it('opens the available article text when the PDF is missing', () => {

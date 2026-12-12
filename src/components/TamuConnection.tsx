@@ -1,76 +1,191 @@
 import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Cable } from 'lucide-react';
+import { KeyRound } from 'lucide-react';
+import type { ReaderCredentialStore } from '../lib/reader-credential-store';
 import { connectReader, type ReaderConnection } from '../lib/reader-chat';
 import { NewTabLink } from './Inline';
 
-const ConnectionContext = createContext<{
+interface Session {
+  account: ReaderCredentialStore | null;
   connection: ReaderConnection | null;
-  setConnection: (connection: ReaderConnection | null) => void;
-}>({ connection: null, setConnection: () => {} });
-
-export function ReaderConnectionProvider({ children }: { children: ReactNode }) {
-  const [connection, setConnection] = useState<ReaderConnection | null>(null);
-  return <ConnectionContext.Provider value={{ connection, setConnection }}>{children}</ConnectionContext.Provider>;
+  saved: boolean;
+  busy: boolean;
+  error: string;
+  canRetry: boolean;
 }
+
+function emptySession(account: ReaderCredentialStore | null): Session {
+  return { account, connection: null, saved: false, busy: !!account, error: '', canRetry: false };
+}
+
+const ConnectionContext = createContext({
+  ...emptySession(null),
+  connect: async (_key: string) => {},
+  disconnect: async () => {},
+  retry: async () => {},
+  selectModel: (_model: string) => {},
+});
 
 export const useReaderConnection = () => useContext(ConnectionContext);
 
-export function TamuConnection() {
-  const { connection, setConnection } = useReaderConnection();
-  const [code, setCode] = useState('');
-  const [status, setStatus] = useState('');
-  const [busy, setBusy] = useState(false);
-  const pending = useRef<AbortController | null>(null);
+export function ReaderConnectionProvider({ children, account = null }: { children: ReactNode; account?: ReaderCredentialStore | null }) {
+  const [session, setSession] = useState(() => emptySession(account));
+  const active = useRef<AbortController | null>(null);
+  const current = useRef(session);
+  current.current = session;
+  const tabConnection = useRef<ReaderConnection | null>(null);
 
-  useEffect(() => () => pending.current?.abort(), []);
+  function begin() {
+    active.current?.abort();
+    const task = new AbortController();
+    active.current = task;
+    return task;
+  }
 
-  const connect = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!code.trim() || pending.current) return;
-    const request = new AbortController();
-    pending.current = request;
-    setBusy(true);
-    setStatus('');
+  function update(task: AbortController, changes: Partial<Session>) {
+    if (task.signal.aborted) return;
+    setSession(previous => previous.account === account ? { ...previous, ...changes } : previous);
+  }
+
+  async function restore(task: AbortController, guest: ReaderConnection | null = null) {
+    if (!account) return;
     try {
-      const next = await connectReader(code.trim(), request.signal);
-      if (request.signal.aborted) return;
-      setConnection(next);
-      setCode('');
+      const key = await account.read();
+      if (task.signal.aborted) return;
+      if (key) {
+        const existing = current.current.account === account ? current.current.connection : null;
+        update(task, { saved: true, connection: existing?.apiKey === key ? existing : null });
+        const connection = existing?.apiKey === key ? existing : await connectReader(key, task.signal);
+        update(task, { connection, error: '' });
+      } else if (guest) {
+        update(task, { connection: guest });
+        await account.save(guest.apiKey);
+        update(task, { saved: true, error: '' });
+      } else {
+        update(task, { connection: null, saved: false, error: '' });
+      }
     } catch (error) {
-      if (!request.signal.aborted) setStatus(error instanceof Error ? error.message : 'Connection failed.');
+      update(task, { canRetry: true, error: error instanceof Error ? error.message : 'Could not restore the saved key.' });
     } finally {
-      pending.current = null;
-      if (!request.signal.aborted) setBusy(false);
+      update(task, { busy: false });
     }
+  }
+
+  useEffect(() => {
+    setSession(emptySession(account));
+    const guest = tabConnection.current;
+    tabConnection.current = null;
+    if (account) void restore(begin(), guest);
+    return () => active.current?.abort();
+  }, [account]);
+
+  useEffect(() => {
+    if (!account) return;
+    const refresh = () => {
+      const last = current.current;
+      if (document.visibilityState !== 'visible' || last.account !== account || last.busy || (last.connection && !last.saved)) return;
+      void restore(begin());
+    };
+    document.addEventListener('visibilitychange', refresh);
+    return () => document.removeEventListener('visibilitychange', refresh);
+  }, [account]);
+
+  async function connect(key: string) {
+    const task = begin();
+    update(task, { busy: true, error: '', canRetry: false });
+    try {
+      const connection = await connectReader(key, task.signal);
+      if (task.signal.aborted) return;
+      if (account) {
+        update(task, { connection, saved: false, canRetry: true });
+        await account.save(connection.apiKey);
+        update(task, { saved: true });
+      } else {
+        tabConnection.current = connection;
+        update(task, { connection, saved: false });
+      }
+    } catch (error) {
+      update(task, { error: error instanceof Error ? error.message : 'Could not connect to TAMU.' });
+    } finally {
+      update(task, { busy: false });
+    }
+  }
+
+  async function disconnect() {
+    const task = begin();
+    update(task, { busy: true, error: '', canRetry: false });
+    try {
+      if (account) await account.remove();
+      if (task.signal.aborted) return;
+      tabConnection.current = null;
+      update(task, { connection: null, saved: false });
+    } catch (error) {
+      update(task, { error: error instanceof Error ? error.message : 'Could not remove the saved key.' });
+    } finally {
+      update(task, { busy: false });
+    }
+  }
+
+  const visible = session.account === account ? session : emptySession(account);
+  const retry = async () => {
+    if (visible.connection && !visible.saved) return connect(visible.connection.apiKey);
+    const task = begin();
+    update(task, { busy: true, error: '' });
+    await restore(task);
+  };
+  const selectModel = (model: string) => setSession(previous => {
+    if (previous.account !== account || !previous.connection?.models.includes(model)) return previous;
+    return { ...previous, connection: { ...previous.connection, model } };
+  });
+  return <ConnectionContext.Provider value={{ ...visible, connect, disconnect, retry, selectModel }}>{children}</ConnectionContext.Provider>;
+}
+
+export function TamuConnection() {
+  const { account } = useReaderConnection();
+  return <KeySettings key={account?.uid ?? 'guest'} />;
+}
+
+function KeySettings() {
+  const { account, connection, saved, busy, error, canRetry, connect, disconnect, retry, selectModel } = useReaderConnection();
+  const [keyInput, setKeyInput] = useState('');
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!keyInput.trim() || busy) return;
+    void connect(keyInput.trim());
+    setKeyInput('');
   };
 
   return (
-    <details className="guide-connection">
-      <summary><Cable size={15} aria-hidden />{connection ? 'TAMU AI settings' : 'Connect TAMU AI'}</summary>
+    <div className="guide-key-form">
       {connection ? (
-        <div className="guide-setup">
-          <label>Model
-            <select className="input" value={connection.model} onChange={(event) => setConnection({ ...connection, model: event.target.value })}>
-              {connection.models.map((model) => <option key={model}>{model}</option>)}
-            </select>
-          </label>
-          <button type="button" className="link-btn" onClick={() => { setConnection(null); setStatus(''); }}>Disconnect</button>
-        </div>
+        <details className="guide-connection">
+          <summary><KeyRound size={15} aria-hidden /> TAMU AI · {saved ? 'Key saved' : 'Connected'}</summary>
+          <div className="guide-setup">
+            <label>Model
+              <select className="input" value={connection.model} onChange={event => selectModel(event.target.value)}>
+                {connection.models.map(model => <option key={model}>{model}</option>)}
+              </select>
+            </label>
+            <p className="guide-hint">{saved ? 'Key saved to your Google account.' : 'Key connected for this tab.'}</p>
+          </div>
+        </details>
       ) : (
-        <form className="guide-setup" onSubmit={connect}>
-          <p>Use your TAMU account for answers in this panel. The connector runs on your computer with Node.js 22 or newer.</p>
-          <ol>
-            <li><a href={`${import.meta.env.BASE_URL}tamu-reader.mjs`} download>Download the connector</a> and open a terminal in its folder.</li>
-            <li>Run <code>node tamu-reader.mjs</code> and enter your <NewTabLink href="https://docs.tamus.ai/docs/prod/api-tool/create-and-test-api-key/">TAMU API key</NewTabLink> in the terminal.</li>
-            <li>Keep the terminal open and enter its pairing code below.</li>
-          </ol>
-          <label>Pairing code
-            <input type="password" className="input" value={code} autoComplete="off" spellCheck={false} onChange={(event) => setCode(event.target.value)} />
-          </label>
-          <button className="btn btn-sm" type="submit" disabled={busy || !code.trim()}>{busy ? 'Connecting…' : 'Connect'}</button>
-          {status && <p role="alert">{status}</p>}
+        <form className="guide-key-form" onSubmit={submit} autoComplete="off">
+          <label htmlFor="tamu-api-key">TAMU API key</label>
+          <div className="guide-key-row">
+            <input id="tamu-api-key" type="password" className="input" value={keyInput} placeholder="Paste your key"
+              autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={4096}
+              onChange={event => setKeyInput(event.target.value)} />
+            <button className="btn btn-sm" type="submit" disabled={busy || !keyInput.trim()}>{account ? 'Connect & save' : 'Connect'}</button>
+          </div>
+          <p className="guide-hint">{account ? 'Save to your signed-in Google account for use on your other devices.' : 'Use it in this tab, or turn on Google Sync to remember it.'} <NewTabLink href="https://docs.tamus.ai/docs/prod/api-tool/create-and-test-api-key/">Get a TAMU key</NewTabLink></p>
         </form>
       )}
-    </details>
+      {busy && <p className="guide-hint" role="status">Updating TAMU connection…</p>}
+      {error && <p className="guide-error" role="alert">{error}{canRetry && <> <button type="button" className="link-btn" onClick={() => void retry()} disabled={busy}>Retry</button></>}</p>}
+      {(connection || saved) && <button type="button" className="link-btn guide-disconnect" onClick={() => void disconnect()} disabled={busy}>
+        {account ? 'Disconnect and remove saved key' : 'Disconnect'}
+      </button>}
+    </div>
   );
 }

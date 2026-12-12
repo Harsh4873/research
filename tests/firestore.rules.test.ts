@@ -6,7 +6,7 @@ import {
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import { readFile } from 'node:fs/promises';
-import { deleteDoc, doc, getDoc, setDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, setDoc } from 'firebase/firestore';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, it } from 'vitest';
 
 const PROJECT_ID = 'demo-research';
@@ -74,6 +74,63 @@ describe.skipIf(!EMULATOR_ADDRESS)('recall Firestore security rules', () => {
 
   afterEach(async () => env.clearFirestore());
   afterAll(async () => env.cleanup());
+
+  describe('personal TAMU credentials', () => {
+    const credential = (ctx: RulesTestContext, uid = OWNER_UID) =>
+      doc(ctx.firestore(), 'recall_credentials', uid);
+    const sample = { apiKey: 'sample-test-value' };
+
+    it('allows the active member to create, get, replace, and delete their key, and denies lists', async () => {
+      const ctx = authorizedContext(env);
+      const ref = credential(ctx);
+      await assertSucceeds(setDoc(ref, sample));
+      await assertSucceeds(getDoc(ref));
+      await assertSucceeds(setDoc(ref, { apiKey: 'x'.repeat(4096) }));
+      await assertFails(getDocs(collection(ctx.firestore(), 'recall_credentials')));
+      await assertSucceeds(deleteDoc(ref));
+    });
+
+    it('rejects malformed documents on create and update', async () => {
+      const ref = credential(authorizedContext(env));
+      const invalid = [{}, { apiKey: '' }, { apiKey: 12 }, { apiKey: 'x'.repeat(4097) }, { ...sample, extra: true }];
+      for (const value of invalid) await assertFails(setDoc(ref, value));
+      await assertSucceeds(setDoc(ref, sample));
+      for (const value of invalid) await assertFails(setDoc(ref, value));
+    });
+
+    it('isolates keys of two active Google accounts in the same vault', async () => {
+      const otherUid = 'second-member';
+      await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'owner_vault_members', otherUid), {
+        vaultId: OWNER_UID, schemaVersion: 1, status: 'active', legacyWritesEnabled: false,
+      }));
+      const other = authorizedContext(env, otherUid);
+      await assertFails(setDoc(credential(other), sample));
+      await assertSucceeds(setDoc(credential(authorizedContext(env)), sample));
+      await assertSucceeds(setDoc(credential(other, otherUid), sample));
+      await assertFails(getDoc(credential(other)));
+      await assertFails(setDoc(credential(other), { apiKey: 'changed' }));
+      await assertFails(deleteDoc(credential(other)));
+    });
+
+    it('denies missing, inactive, unverified, or non-Google memberships', async () => {
+      const inactive = 'migrating-member';
+      await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'owner_vault_members', inactive), {
+        vaultId: OWNER_UID, schemaVersion: 1, status: 'migrating', legacyWritesEnabled: true,
+      }));
+      const refs = [
+        credential(env.unauthenticatedContext()),
+        credential(authorizedContext(env, 'outsider'), 'outsider'),
+        credential(authorizedContext(env, inactive), inactive),
+        credential(authorizedContext(env, OWNER_UID, { email_verified: false })),
+        credential(authorizedContext(env, OWNER_UID, { firebase: { sign_in_provider: 'password' } })),
+      ];
+      for (const ref of refs) {
+        await assertFails(getDoc(ref));
+        await assertFails(setDoc(ref, sample));
+        await assertFails(deleteDoc(ref));
+      }
+    });
+  });
 
   describe('sets', () => {
     it('lets the owner create, read, and update a valid set', async () => {

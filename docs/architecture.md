@@ -1,6 +1,6 @@
 # Architecture
 
-Research is a client-side React + Vite single-page app for paper reading (explain, skim, notes, data, claims, find); the deployed site is static files on GitHub Pages served under `/research/`. There is no app server. The browser fetches article sources and loads Firebase only for optional sync. Users can pair the reader with a personal TAMU connector bound to the loopback interface. The connector looks up the account’s models and submits questions or passages to TAMU. Flashcards live in `Harsh4873/quizlet`.
+Research is a client-side React + Vite single-page app for paper reading (explain, skim, notes, data, claims, find); the deployed site is static files on GitHub Pages served under `/research/`. There is no app server. The browser fetches article sources and loads Firebase only for optional sync. The reading guide accepts a personal TAMU API key in a masked field. It authenticates requests directly to TAMU for model discovery and answers. Google Sync stores the key separately from the shared paper vault in `recall_credentials/{uid}`. Only the same verified, active Google member can read or change the document. The reader accesses it with authenticated Firestore REST requests to keep it out of the offline library cache and exports. Flashcards live in `Harsh4873/quizlet`.
 
 ## Pipeline
 
