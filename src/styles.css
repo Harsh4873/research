@@ -3307,7 +3307,56 @@ textarea.review-input {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(326px, 34vw, 470px);
+  grid-template-columns: minmax(0, 1fr) var(--side-width, clamp(326px, 34vw, 470px));
+}
+
+.paper-reader[data-resizing] {
+  cursor: col-resize;
+  user-select: none;
+}
+
+/* Frames and the PDF would swallow the pointer while the panel is dragged. */
+.paper-reader[data-resizing] iframe,
+.paper-reader[data-resizing] .reader-doc {
+  pointer-events: none;
+}
+
+.side-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -6px;
+  width: 12px;
+  z-index: 5;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.side-resizer::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 4px;
+  width: 4px;
+  height: 44px;
+  margin-top: -22px;
+  border-radius: 999px;
+  background: var(--border);
+  transition: background .15s, height .15s, margin-top .15s;
+}
+
+.side-resizer:hover::after,
+.side-resizer:focus-visible::after,
+.paper-reader[data-resizing] .side-resizer::after {
+  background: var(--accent);
+  height: 72px;
+  margin-top: -36px;
+}
+
+.side-resizer:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--accent);
+  border-radius: 6px;
 }
 
 .reader-doc {
@@ -3319,6 +3368,7 @@ textarea.review-input {
 }
 
 .reader-side {
+  position: relative;
   min-width: 0;
   min-height: 0;
   display: flex;
@@ -3631,6 +3681,10 @@ textarea.review-input {
     display: none;
   }
 
+  .side-resizer {
+    display: none;
+  }
+
   .paper-reader[data-pane='tools'] .reader-doc {
     display: none;
   }
@@ -3767,6 +3821,103 @@ textarea.review-input {
 .guide-reading p {
   white-space: pre-wrap;
   line-height: 1.6;
+}
+.answer-text {
+  line-height: 1.6;
+  font-size: .95rem;
+}
+.answer-text > * + * {
+  margin-top: .6em;
+}
+.guide-reading .answer-text p {
+  white-space: normal;
+}
+.answer-text .answer-heading {
+  margin-top: 1.1em;
+  font-size: .72rem;
+  font-weight: 750;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--accent-strong);
+}
+.answer-text .answer-heading:first-child {
+  margin-top: 0;
+}
+.answer-text .answer-heading + * {
+  margin-top: .35em;
+}
+.answer-text ul,
+.answer-text ol {
+  padding-left: 1.15em;
+}
+.answer-text li + li {
+  margin-top: .35em;
+}
+.answer-text li::marker {
+  color: var(--accent);
+}
+.answer-text strong {
+  color: var(--text);
+  font-weight: 700;
+}
+.answer-text blockquote {
+  border-left: 3px solid var(--accent);
+  padding-left: 10px;
+  color: var(--text-soft);
+}
+.answer-text pre {
+  overflow-x: auto;
+  font-size: .82rem;
+}
+.answer-table {
+  overflow-x: auto;
+}
+.answer-table table {
+  border-collapse: collapse;
+  font-size: .85rem;
+}
+.answer-table th,
+.answer-table td {
+  border: 1px solid var(--border);
+  padding: 4px 8px;
+  text-align: left;
+}
+.answer-reveal {
+  border: 1px dashed var(--accent);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+}
+.answer-reveal summary {
+  cursor: pointer;
+  font-weight: 650;
+  color: var(--accent-strong);
+}
+.answer-reveal p {
+  margin-top: 6px;
+}
+.answer-cites {
+  white-space: nowrap;
+}
+.answer-cite {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.35em;
+  height: 1.35em;
+  margin: 0 1px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--panel);
+  font: inherit;
+  font-size: .7rem;
+  font-weight: 750;
+  vertical-align: .15em;
+  cursor: pointer;
+}
+.answer-cite:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 1px;
 }
 .guide-hint,
 .guide-handoff,

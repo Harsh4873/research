@@ -7,6 +7,7 @@ import { chatPassages, handoffPrompt, questionContext, requestAnswer, type Guide
 import { TamuConnection, useReaderConnection } from './TamuConnection';
 import { DeviceTranslation } from './DeviceTranslation';
 import { NewTabLink } from './Inline';
+import { AnswerText } from './AnswerText';
 
 interface GuideProps {
   doc: ParsedDoc;
@@ -177,9 +178,10 @@ function GuideTask({ mode, current, passages, onLocate, live, onLive, question, 
       {busy && <p className="guide-hint" role="status">Waiting for TAMU AI…</p>}
       {error && <p className="guide-error" role="alert">{error}</p>}
       {answer && (
-        <section className="guide-reading" aria-live="polite">
+        <section className="guide-reading guide-answer" aria-live="polite">
           <h3>{mode === 'translate' ? 'English translation' : mode === 'ask' ? 'Answer' : 'In plain English'}</h3>
-          <p>{answer}</p>
+          <AnswerText text={answer} citations={mode === 'ask' ? context.length : 0}
+            onCite={mode === 'ask' ? (i) => { const passage = context[i]; if (passage) onLocate(passage.text); } : undefined} />
           {mode === 'ask' && <details className="guide-citations"><summary>Source passages ({context.length})</summary>
             {context.map((passage, i) => <button type="button" className="cite-jump" key={passage.id} onClick={() => onLocate(passage.text)}>[{i + 1}] {passage.section} · {passage.text.slice(0, 95)}</button>)}
           </details>}
