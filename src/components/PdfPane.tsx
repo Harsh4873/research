@@ -75,12 +75,18 @@ export function PdfPane({ bytes, locate }: PdfPaneProps) {
   useEffect(() => {
     const scroller = scrollerRef.current;
     if (!scroller || !doc) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let first = true;
     const observer = new ResizeObserver(([entry]) => {
       // The reader can be hidden behind Tools on phones. Retain its last visible size.
-      if (entry.contentRect.width > 0) setWidth(entry.contentRect.width);
+      const next = entry.contentRect.width;
+      if (next <= 0) return;
+      clearTimeout(timer);
+      // Re-render pages once a panel drag settles, not on every frame of it.
+      if (first) { first = false; setWidth(next); } else timer = setTimeout(() => setWidth(next), 140);
     });
     observer.observe(scroller);
-    return () => observer.disconnect();
+    return () => { clearTimeout(timer); observer.disconnect(); };
   }, [doc]);
 
   const pageIndex = useMemo(

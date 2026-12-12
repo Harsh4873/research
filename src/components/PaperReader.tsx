@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   ArrowLeft,
   BookOpen,
@@ -30,6 +30,7 @@ import { PdfPane, type LocateRequest } from './PdfPane';
 import { PdfEmbed, pdfSources } from './PdfEmbed';
 import { CitePanel } from './CitePanel';
 import { RelatedView } from './RelatedView';
+import { SideResizer, useSideWidth } from './SideResizer';
 
 const TABS: { mode: Mode; label: string; icon: typeof BookOpen }[] = [
   { mode: 'explain', label: 'Explain', icon: NotebookPen },
@@ -84,6 +85,9 @@ export function PaperReader({
   const [preferredFormat, setFormat] = useState<'auto' | 'text' | 'pdf'>('auto');
   const format = preferredFormat === 'auto' ? (pdfStatus === 'ready' && pdfBytes ? 'pdf' : 'text') : preferredFormat;
   const docRef = useRef<HTMLElement>(null);
+  const readerRef = useRef<HTMLDivElement>(null);
+  const sideRef = useRef<HTMLElement>(null);
+  const { width: sideWidth, total: readerWidth, setChosen: setSideWidth } = useSideWidth(readerRef);
   const [highlight, setHighlight] = useState<GuidePassage | null>(null);
   const [citing, setCiting] = useState(false);
   const [selected, setSelected] = useState<GuidePassage | null>(null);
@@ -130,7 +134,8 @@ export function PaperReader({
   const editorStale = editing && set.markdown !== editorBase;
 
   return (
-    <div className="paper-reader" data-pane={pane}>
+    <div ref={readerRef} className="paper-reader" data-pane={pane}
+      style={sideWidth ? ({ '--side-width': `${sideWidth}px` } as CSSProperties) : undefined}>
       <section ref={docRef} className="reader-doc" aria-label="Paper">
         <div className="reader-doc-bar">
           <button type="button" className="btn btn-ghost btn-sm reader-doc-back" onClick={onBack}>
@@ -209,7 +214,8 @@ export function PaperReader({
         )}
       </section>
 
-      <aside className="reader-side" aria-label="Paper tools">
+      <aside ref={sideRef} className="reader-side" aria-label="Paper tools">
+        <SideResizer side={sideRef} reader={readerRef} total={readerWidth} width={sideWidth} onChange={setSideWidth} />
         <div className="reader-side-head">
           <div className="reader-side-row">
             <button type="button" className="btn btn-ghost btn-sm back-link" onClick={onBack}>
