@@ -28,7 +28,7 @@ Checks before publishing:
 
 ```sh
 npm test
-npm run test:rules   # needs the Firestore emulator
+npm run test:rules   # needs the Firestore emulator and Java 25+
 npm run typecheck
 npm run build
 ```
