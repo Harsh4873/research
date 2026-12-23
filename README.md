@@ -65,7 +65,7 @@ Only the two provisioned, verified Google identities can resolve the private own
 npm install
 npm test
 npm run typecheck
-npm run test:rules   # Firestore rules against the emulator (needs Java + firebase-tools)
+npm run test:rules   # Firestore rules against the emulator (needs Java 25+ and firebase-tools)
 npm run build
 npm run dev
 ```
