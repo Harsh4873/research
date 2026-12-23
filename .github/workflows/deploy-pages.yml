@@ -43,7 +43,8 @@ jobs:
         uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '21'
+          # firebase-tools 16+ refuses Java 21-24 for the Firestore emulator.
+          java-version: '25'
 
       - name: Test Firestore security rules
         run: npm run test:rules
