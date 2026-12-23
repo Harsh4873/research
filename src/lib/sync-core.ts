@@ -365,7 +365,7 @@ export function describeSyncError(code: string): string {
       return 'The Google session expired. Sign out and back in to resume syncing.';
     case 'unavailable':
     case 'deadline-exceeded':
-      return 'Offline — changes will sync when the connection returns.';
+      return 'Offline. Changes will sync when you reconnect.';
     case 'resource-exhausted':
       return 'Firestore is rate limiting this account. Sync will slow down and try again.';
     case 'failed-precondition':

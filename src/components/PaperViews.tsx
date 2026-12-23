@@ -357,7 +357,7 @@ export function ClaimsView({
       <div className="mode-empty">
         <p>
           No explicit claims were found. This paper may be a review or a resource description rather than a study
-          reporting findings — the Skim tab is the faster way through it.
+          reporting findings. Try the Skim tab instead.
         </p>
       </div>
     );
@@ -705,7 +705,7 @@ export function SkimReport({
   if (sections.length === 0 && briefIsEmpty(brief) && glanceIsEmpty(glance)) {
     return (
       <div className="mode-empty">
-        <p>This paper is too short to skim — read it on the Notes tab.</p>
+        <p>This paper is too short to skim. Read it on the Notes tab.</p>
       </div>
     );
   }

@@ -110,7 +110,7 @@ export function SetShell(props: SetShellProps) {
   // reach author manuscripts that Europe PMC alone did not serve.
   const abstractOnly = /PubMed abstract/i.test(front.source ?? '');
   const refreshTitle = abstractOnly
-    ? 'Re-fetch this paper — the full text may be available now'
+    ? 'Fetch this paper again. The full text may be available now.'
     : 'Re-fetch this paper from its source';
 
   return (

@@ -1,6 +1,6 @@
 {
-  "name": "Research — Papers",
-  "short_name": "Research",
+  "name": "Paper reader",
+  "short_name": "Paper reader",
   "description": "Read papers: skim, notes, data, claims, and find. Everything stays on this device.",
   "id": "/research/",
   "start_url": "/research/",
@@ -8,8 +8,8 @@
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],
   "orientation": "any",
-  "background_color": "#121410",
-  "theme_color": "#121410",
+  "background_color": "#121414",
+  "theme_color": "#121414",
   "categories": ["education", "productivity"],
   "icons": [
     {

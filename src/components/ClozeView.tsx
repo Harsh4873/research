@@ -132,7 +132,7 @@ export function ClozeView({ material, progress, onAnswer }: ClozeViewProps) {
 
       {hint && !settled && (
         <p className="hint-line">
-          Starts with “{card.answer[0]}” — {card.answer.length} letters
+          Starts with “{card.answer[0]}”, {card.answer.length} letters
           {card.answer.includes(' ') ? `, ${card.answer.split(/\s+/).length} words` : ''}.
         </p>
       )}
@@ -168,8 +168,8 @@ export function ClozeView({ material, progress, onAnswer }: ClozeViewProps) {
       </form>
 
       <div className="cloze-feedback" aria-live="polite">
-        {status === 'correct' && <span className="feedback-correct">Correct!</span>}
-        {status === 'close' && <span className="feedback-close">So close — check the spelling and try once more.</span>}
+        {status === 'correct' && <span className="feedback-correct">Correct</span>}
+        {status === 'close' && <span className="feedback-close">Close. Check the spelling and try again.</span>}
         {status === 'revealed' && (
           <span className="feedback-wrong">
             The answer was “{card.answer}”.

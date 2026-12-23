@@ -253,7 +253,7 @@ export default function App() {
     const media = window.matchMedia('(prefers-color-scheme: dark)');
     const apply = () => {
       const dark = data.theme === 'dark' || (data.theme === 'auto' && media.matches);
-      meta.content = dark ? '#121410' : '#f3efe6';
+      meta.content = dark ? '#121414' : '#f6f7f7';
     };
     apply();
     if (data.theme !== 'auto') return;
@@ -640,18 +640,8 @@ export default function App() {
             <span className="brand-badge">
               <GraduationCap size={18} aria-hidden />
             </span>
-            Research
+            Paper reader
           </button>
-          <nav className="header-nav" aria-label="Sections">
-            <button
-              type="button"
-              className={`header-tab header-tab-papers ${route.view === 'review' ? 'header-tab-active' : ''}`}
-              aria-current={route.view === 'review' ? 'page' : undefined}
-              onClick={() => navigate('/papers')}
-            >
-              Papers
-            </button>
-          </nav>
           <div className="header-actions">
             <SyncMenu
               status={syncStatus}
@@ -738,7 +728,7 @@ export default function App() {
 
       <footer className="app-footer">
         Papers stay on this device. Turn on Sync only if you want them on your other devices.
-        {' · '}
+        {' '}
         <a href={`${import.meta.env.BASE_URL}documentation/`}>Docs</a>
       </footer>
       <FigureLightbox />

@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 /**
- * The header is the only row rendered on every screen, and at 390px its three
- * groups need more width than the viewport has. It used to have no way to give:
+ * The header is the only row rendered on every screen, and at 390px its two
+ * groups can need more width than the viewport has. It used to have no way to give:
  * `flex-wrap` was unset, `.header-actions` had no rule at all, and no media
  * query touched the header — so the row simply ran off the right of the page and
  * the document scrolled sideways.
@@ -66,13 +66,5 @@ describe('header cannot overflow a phone', () => {
     expect(actions).toMatch(/display:\s*flex/);
     expect(actions).toMatch(/flex-wrap:\s*wrap/);
     expect(actions).toMatch(/gap:/);
-  });
-
-  it('gives the section tabs their own row on a phone', () => {
-    const phone = mediaBlock('(max-width: 560px)');
-    const [nav] = declarations('.header-nav', phone);
-    expect(nav, '.header-nav needs a phone rule').toBeDefined();
-    expect(nav).toMatch(/width:\s*100%/);
-    expect(nav).toMatch(/margin-left:\s*0/);
   });
 });

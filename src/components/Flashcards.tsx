@@ -86,7 +86,7 @@ export function Flashcards({ material, progress, onAnswer, onToggleStar }: Flash
   if (deck.length === 0) {
     return (
       <div className="mode-empty">
-        <p>{filter === 'weak' ? 'Nothing left to review — every card is mastered.' : 'No starred cards yet. Star cards while you study.'}</p>
+        <p>{filter === 'weak' ? 'Nothing left to review.' : 'No starred cards yet. Star cards while you study.'}</p>
         <button type="button" className="btn" onClick={() => restart('all')}>
           Study all cards
         </button>
@@ -100,7 +100,7 @@ export function Flashcards({ material, progress, onAnswer, onToggleStar }: Flash
       <div className="round-summary fade-in">
         <h2>Round complete</h2>
         <p className="round-score">
-          {tally.got} of {total} right{total > 0 && tally.missed === 0 ? ' — perfect!' : ''}
+          {tally.got} of {total} right
         </p>
         <div className="round-actions">
           <button type="button" className="btn btn-primary" onClick={() => restart()}>

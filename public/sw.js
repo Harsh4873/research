@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'recall-shell-';
-const CACHE_NAME = `${CACHE_PREFIX}v2`;
+const CACHE_NAME = `${CACHE_PREFIX}v3`;
 // The previous app at this scope used these cache names; clear them on takeover.
 const LEGACY_PREFIXES = ['sift-shell-'];
 

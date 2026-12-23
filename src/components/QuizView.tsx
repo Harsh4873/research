@@ -57,7 +57,7 @@ export function QuizView({ material, progress, onAnswer }: QuizViewProps) {
     return (
       <div className="quiz-setup fade-in">
         <h2>Quiz yourself</h2>
-        <p className="quiz-sub">Multiple choice, built from your notes — term ↔ definition plus fill-the-blank rounds.</p>
+        <p className="quiz-sub">Multiple choice from your notes: terms, definitions and fill-in-the-blank.</p>
         <div className="setup-row">
           <span className="field-label">Questions</span>
           <div className="toolbar-group" role="group" aria-label="Quiz length">
