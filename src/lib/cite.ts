@@ -3,6 +3,8 @@
  * for PDFs as well as archive imports. Only fields the paper carries are used.
  */
 
+import { plainTitle } from './paper-set';
+
 export interface CiteFields {
   title?: string;
   authors?: string;
@@ -57,7 +59,7 @@ export function toApa(fields: CiteFields): string {
   const parts = [
     who ? sentence(who) : '',
     `(${fields.year || 'n.d.'}).`,
-    fields.title ? sentence(fields.title) : '',
+    fields.title ? sentence(plainTitle(fields.title)) : '',
     fields.journal ? `${fields.journal}.` : '',
     fields.doi ? `https://doi.org/${fields.doi}` : fields.pmid ? `https://pubmed.ncbi.nlm.nih.gov/${fields.pmid}/` : '',
   ];
@@ -68,11 +70,19 @@ function bibEscape(text: string): string {
   return text.replace(/([{}&%$#_])/g, '\\$1');
 }
 
+/** Species and gene names are italic in the paper's title, and \textit also keeps BibTeX from lowercasing them. */
+function bibTitle(title: string): string {
+  return title
+    .split(/(\*[^*]+\*)/)
+    .map((part) => (/^\*[^*]+\*$/.test(part) ? `\\textit{${bibEscape(part.slice(1, -1))}}` : bibEscape(part)))
+    .join('');
+}
+
 /** A stable BibTeX key: first author's family name, year, first title word. */
 export function bibKey(fields: CiteFields): string {
   const first = authorList(fields)[0];
   const family = first ? splitAuthor(first).family : 'paper';
-  const word = (fields.title ?? '').match(/[A-Za-z]{4,}/)?.[0] ?? '';
+  const word = plainTitle(fields.title ?? '').match(/[A-Za-z]{4,}/)?.[0] ?? '';
   return `${family}${fields.year ?? ''}${word}`.normalize('NFKD').replace(/[^\w]/g, '').toLowerCase() || 'paper';
 }
 
@@ -92,7 +102,7 @@ export function toBibtex(fields: CiteFields): string {
   ];
   const body = entries
     .filter(([, value]) => value && value.trim())
-    .map(([key, value]) => `  ${key} = {${bibEscape(value!.trim())}}`)
+    .map(([key, value]) => `  ${key} = {${key === 'title' ? bibTitle(value!.trim()) : bibEscape(value!.trim())}}`)
     .join(',\n');
   return `@article{${bibKey(fields)},\n${body}\n}`;
 }
@@ -100,7 +110,7 @@ export function toBibtex(fields: CiteFields): string {
 /** RIS, which Zotero, EndNote, and Mendeley all import. */
 export function toRis(fields: CiteFields): string {
   const lines = ['TY  - JOUR'];
-  if (fields.title) lines.push(`TI  - ${fields.title}`);
+  if (fields.title) lines.push(`TI  - ${plainTitle(fields.title)}`);
   for (const name of authorList(fields)) {
     const { family, given } = splitAuthor(name);
     lines.push(`AU  - ${given ? `${family}, ${given}` : family}`);

@@ -32,7 +32,7 @@ export function DeviceTranslation({ text }: { text: string }) {
   if (!api?.create || !api.availability || !text.trim()) return null;
 
   return (
-    <section className="guide-task" aria-label="On-device translation">
+    <section className="guide-task" aria-label="Translation">
       <div>
         <label htmlFor={id}>Original language</label>
         <select id={id} className="input" value={source} onChange={event => setSource(event.target.value)}>
@@ -68,7 +68,7 @@ function TranslatePassage({ api, source, text }: { api: TranslatorAPI; source: s
     const controller = new AbortController();
     active.current = controller;
     const { signal } = controller;
-    setStatus('Preparing on-device translation…');
+    setStatus('Getting ready…');
     setResult('');
     setError('');
     let translator: BrowserTranslator | undefined;
@@ -79,20 +79,20 @@ function TranslatePassage({ api, source, text }: { api: TranslatorAPI; source: s
         monitor(target) {
           target.addEventListener('downloadprogress', event => {
             const { loaded } = event as ProgressEvent;
-            if (!signal.aborted) setStatus(`Downloading the language pack · ${Math.round(loaded * 100)}%`);
+            if (!signal.aborted) setStatus(`Downloading the language, ${Math.round(loaded * 100)}%`);
           }, { signal });
         },
       });
       if (signal.aborted) return;
-      setStatus('Translating on this device…');
+      setStatus('Translating…');
       const translated = await translator.translate(text, { signal });
       if (!signal.aborted) setResult(translated);
     } catch (reason) {
       if (signal.aborted) return;
       if (reason instanceof DOMException && reason.name === 'QuotaExceededError') {
-        setError('This passage exceeds the on-device limit. Select a shorter passage in the paper.');
+        setError('This passage is too long for your browser. Highlight a shorter one.');
       } else {
-        setError('Your browser could not translate this passage. Check the original language and your connection for the language-pack download.');
+        setError('Your browser couldn’t translate this. Check the language and your connection.');
       }
     } finally {
       translator?.destroy();
@@ -101,20 +101,20 @@ function TranslatePassage({ api, source, text }: { api: TranslatorAPI; source: s
   }
 
   if (available === 'unavailable') {
-    return <p role="status" className="guide-hint">Your browser does not offer on-device English translation for this language.</p>;
+    return <p role="status" className="guide-hint">Your browser can’t translate this language.</p>;
   }
   return (
     <>
       {available === 'downloadable' && !status && !result &&
-        <p className="guide-hint">Your browser may download a language pack for this translation.</p>}
+        <p className="guide-hint">Your browser may need to download this language first.</p>}
       <div className="guide-run">
         <button type="button" className="btn btn-sm" disabled={!!status} onClick={() => void translate()}>
-          Translate to English on this device
+          Translate to English
         </button>
       </div>
       <p role="status" className="guide-hint" hidden={!status}>{status}</p>
       {error && <p role="alert" className="guide-error">{error}</p>}
-      {result && <div className="guide-reading" aria-live="polite"><h3>English translation</h3><p lang="en">{result}</p></div>}
+      {result && <div className="guide-reading" aria-live="polite"><h3>In English</h3><p lang="en">{result}</p></div>}
     </>
   );
 }

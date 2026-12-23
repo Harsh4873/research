@@ -74,11 +74,11 @@ describe('paper sets', () => {
     const markdown = '---\ntitle: A paper\njournal: Nature\nyear: 2020\npmid: 12345\n---\n\n# A paper\n\nBody.\n';
     const front = paperFrontMatter(markdown);
     expect(front).toMatchObject({ journal: 'Nature', year: '2020', pmid: '12345' });
-    expect(paperSubtitle(front)).toBe('Nature · 2020 · PMID 12345');
+    expect(paperSubtitle(front)).toBe('Nature, 2020');
   });
 
   it('falls back to a DOI when there is no PMID', () => {
-    expect(paperSubtitle({ journal: 'Cell', year: '2021', doi: '10.1/x' })).toBe('Cell · 2021 · DOI 10.1/x');
+    expect(paperSubtitle({ journal: 'Cell', year: '2021', doi: '10.1/x' })).toBe('Cell, 2021');
     expect(paperSubtitle({})).toBe('');
   });
 });

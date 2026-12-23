@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AppData, StudySet, SyncStatus } from '../src/model';
-import { defaultData, recordAnswer, toggleStar } from '../src/lib/store';
+import { defaultData } from '../src/lib/store';
+import { recordAnswer, recordBestMatch, toggleStar } from './progress-steps';
 import {
   applyRemoteProgress,
   applyRemoteSets,
@@ -12,7 +13,6 @@ import {
   emptyRemoteIndex,
   planPush,
   progressStamp,
-  recordBestMatch,
   progressToRemote,
   setToRemote,
   statusAfterSnapshot,

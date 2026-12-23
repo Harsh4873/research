@@ -155,7 +155,7 @@ class CloudEngine {
       this.setStatus({
         state: 'error',
         email: user.email ?? undefined,
-        error: error instanceof Error ? error.message : 'This account cannot access the shared owner vault.',
+        error: error instanceof Error ? error.message : 'Sync is only set up for the site owner. What you save here stays in this browser.',
         wrongAccount: true,
       });
       return;

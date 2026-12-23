@@ -1,19 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react';
-import {
-  AlertTriangle,
-  ArrowRight,
-  BookOpen,
-  BookOpenCheck,
-  Download,
-  Loader2,
-  Search,
-  Trash2,
-  Upload,
-  X,
-} from 'lucide-react';
+import { AlertTriangle, ArrowRight, Loader2, Search, Upload, X } from 'lucide-react';
 import type { AppData, StudyMaterial, StudySet } from '../model';
-import { masteryPercent } from '../lib/store';
-import { isPaperSet, paperSubtitle } from '../lib/paper-set';
+import { isPaperSet, paperSubtitle, plainTitle } from '../lib/paper-set';
 import { findExistingPaper, searchPapers } from '../lib/paper-search';
 import { parsePaperInput, type PaperId } from '../lib/paper-id';
 import { isReferenceFile } from '../lib/reference-file';
@@ -45,7 +33,8 @@ interface ReviewViewProps {
   onSaveMany: (drafts: PaperDraft[]) => void;
   onOpen: (set: StudySet) => void;
   onDelete: (set: StudySet) => void;
-  onExport: (set: StudySet) => void;
+  onBackup: () => void;
+  onRestore: (file: File) => void;
   /** A paper id to look up as soon as the page opens, from a related-paper link. */
   autoOpen?: string;
   onAutoOpened?: () => void;
@@ -57,10 +46,11 @@ type Phase =
   | { kind: 'error'; message: string }
   | { kind: 'bulk'; outcome: BulkOutcome };
 
+/** Well-known papers that are free to read in full. */
 const EXAMPLES = [
-  { label: 'PMID 23193287', value: '23193287' },
-  { label: 'PMC3531190', value: 'PMC3531190' },
-  { label: 'A DOI', value: '10.1093/nar/gks1195' },
+  { label: 'AlphaFold', detail: 'Nature, 2021', value: 'PMC8371605' },
+  { label: 'Global burden of antibiotic resistance', detail: 'The Lancet, 2022', value: 'PMC8841637' },
+  { label: 'SAMtools', detail: 'Bioinformatics, 2009', value: 'PMC2723002' },
 ];
 
 export function ReviewView(props: ReviewViewProps) {
@@ -70,6 +60,7 @@ export function ReviewView(props: ReviewViewProps) {
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
   const [dragOver, setDragOver] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const restoreInput = useRef<HTMLInputElement>(null);
   const bulkCancelRef = useRef<AbortController | null>(null);
   const [bulkCancel, setBulkCancel] = useState<AbortController | null>(null);
 
@@ -97,7 +88,7 @@ export function ReviewView(props: ReviewViewProps) {
       const err = error as { message?: string; hint?: string };
       setPhase({
         kind: 'error',
-        message: [err?.message || 'That import failed.', err?.hint].filter(Boolean).join(' '),
+        message: [err?.message || 'That didn’t open. Try again.', err?.hint].filter(Boolean).join(' '),
       });
     }
   };
@@ -127,7 +118,7 @@ export function ReviewView(props: ReviewViewProps) {
       return;
     }
     if (input.kind === 'invalid') {
-      setPhase({ kind: 'error', message: 'Enter a PMID, PMCID, DOI, PubMed link, or direct PDF link.' });
+      setPhase({ kind: 'error', message: 'That doesn’t look like a DOI, a PubMed number or a link to a paper.' });
       return;
     }
     if (input.kind === 'id') {
@@ -176,7 +167,7 @@ export function ReviewView(props: ReviewViewProps) {
       })();
       return;
     }
-    setPhase({ kind: 'error', message: `“${file.name}” is not a PDF or a reference list.` });
+    setPhase({ kind: 'error', message: `“${file.name}” isn’t a PDF or a reference list.` });
   };
 
   const onDrop = (event: DragEvent) => {
@@ -189,13 +180,16 @@ export function ReviewView(props: ReviewViewProps) {
   return (
     <div className="review fade-in">
       <section className="review-hero">
-        <h1 className="review-title">
-          <BookOpen size={26} aria-hidden /> Papers
-        </h1>
-        <p className="review-sub">Open a paper to read the original alongside its plain-English guide.</p>
+        <h1 className="review-title">{papers.length > 0 ? 'Open a paper' : 'Read a research paper'}</h1>
+        {papers.length === 0 && (
+          <p className="review-sub">
+            See the paper next to a summary, its main findings, its tables and figures, and related papers. Nothing to
+            sign up for.
+          </p>
+        )}
       </section>
 
-      <section className="review-import" aria-label="Import a paper">
+      <section className="review-import" aria-label="Open a paper">
         <form className="review-search" onSubmit={submit}>
           <div className="review-search-field">
             <Search size={17} aria-hidden />
@@ -210,20 +204,20 @@ export function ReviewView(props: ReviewViewProps) {
                   submit(event);
                 }
               }}
-              placeholder="Paste a PDF link, PubMed link, DOI, or reference list…"
-              aria-label="Paper link or identifiers"
+              placeholder="DOI, PMID or link"
+              aria-label="DOI, PubMed number, or a link to a paper"
               disabled={busy}
               spellCheck={false}
             />
           </div>
           <button type="submit" className="btn btn-primary" disabled={busy || !query.trim()}>
-            {busy ? <Loader2 size={16} aria-hidden className="spin" /> : <BookOpenCheck size={16} aria-hidden />}
-            {input.kind === 'list' ? `Fetch ${input.ids.length} papers` : 'Open paper'}
+            {busy && <Loader2 size={16} aria-hidden className="spin" />}
+            {input.kind === 'list' ? `Get ${input.ids.length} papers` : 'Open'}
           </button>
         </form>
 
-        <div className="review-examples">
-          <span>Try:</span>
+        {papers.length === 0 && (<div className="review-examples">
+          <span>Or try one of these:</span>
           {EXAMPLES.map((example) => (
             <button
               key={example.value}
@@ -235,10 +229,10 @@ export function ReviewView(props: ReviewViewProps) {
                 importText(example.value);
               }}
             >
-              {example.label}
+              {example.label} <span>{example.detail}</span>
             </button>
           ))}
-        </div>
+        </div>)}
 
         <div
           className={`review-drop ${dragOver ? 'import-dragover' : ''}`}
@@ -251,13 +245,12 @@ export function ReviewView(props: ReviewViewProps) {
         >
           <Upload size={18} aria-hidden />
           <div>
-            <strong>Drop a PDF, or a reference list.</strong>
+            <button type="button" className="btn btn-sm" disabled={busy} onClick={() => fileInput.current?.click()}>
+              Choose a PDF
+            </button>
             <span>
-              PDFs open on this device. A <code>.docx</code>, <code>.txt</code>, or <code>.csv</code> list is
-              scanned for every PMID, PMCID, and DOI in it.{' '}
-              <button type="button" className="link-btn" disabled={busy} onClick={() => fileInput.current?.click()}>
-                choose a file
-              </button>
+              or drop it here. It stays on your device. A Word, text or CSV reference list works too, and opens every
+              paper with a DOI or PubMed number.
             </span>
           </div>
           <input
@@ -280,7 +273,7 @@ export function ReviewView(props: ReviewViewProps) {
               <span className="review-status-text" role="status">{phase.status}</span>
               {bulkCancel && (
                 <button type="button" className="btn btn-ghost btn-sm" onClick={() => bulkCancel.abort()}>
-                  Cancel import
+                  Stop
                 </button>
               )}
             </div>
@@ -299,12 +292,12 @@ export function ReviewView(props: ReviewViewProps) {
             <div className="review-result-head">
               <div>
                 <h2 className="review-result-title">
-                  {phase.outcome.drafts.length} paper{phase.outcome.drafts.length === 1 ? '' : 's'} ready
+                  Found {phase.outcome.drafts.length} paper{phase.outcome.drafts.length === 1 ? '' : 's'}
                 </h2>
                 <p className="review-result-meta">
-                  {phase.outcome.drafts.filter((d) => d.fullText).length} with full text ·{' '}
+                  {phase.outcome.drafts.filter((d) => d.fullText).length} with full text,{' '}
                   {phase.outcome.drafts.filter((d) => !d.fullText).length} abstract only
-                  {phase.outcome.failures.length > 0 ? ` · ${phase.outcome.failures.length} failed` : ''}
+                  {phase.outcome.failures.length > 0 ? `, ${phase.outcome.failures.length} not found` : ''}
                 </p>
               </div>
             </div>
@@ -313,13 +306,12 @@ export function ReviewView(props: ReviewViewProps) {
               {phase.outcome.drafts.map((item, index) => (
                 <li key={index} className="bulk-item">
                   <span className={`bulk-dot ${item.fullText ? 'bulk-dot-full' : 'bulk-dot-partial'}`} aria-hidden />
-                  <span className="bulk-title">{item.meta.title}</span>
+                  <span className="bulk-title">{plainTitle(item.meta.title)}</span>
                   <span className="bulk-meta">
                     {[
                       item.fullText ? 'Full text' : 'Abstract only',
                       item.meta.year,
-                      item.meta.pmid ? `PMID ${item.meta.pmid}` : '',
-                    ].filter(Boolean).join(' · ')}
+                    ].filter(Boolean).join(', ')}
                   </span>
                 </li>
               ))}
@@ -327,15 +319,14 @@ export function ReviewView(props: ReviewViewProps) {
                 <li key={`f${index}`} className="bulk-item bulk-item-failed">
                   <span className="bulk-dot bulk-dot-failed" aria-hidden />
                   <span className="bulk-title">{failure.label}</span>
-                  <span className="bulk-meta">Failed · {failure.message}</span>
+                  <span className="bulk-meta">{failure.message}</span>
                 </li>
               ))}
             </ul>
 
             {phase.outcome.failures.length > 0 && phase.outcome.drafts.length > 0 && (
               <p className="review-note">
-                Reference lists cite the same paper by PMID, DOI, and PMCID at once. Duplicates were merged, and an
-                identifier that did not resolve on its own may still be covered by its paper above.
+                A list can name the same paper more than once, so one that wasn’t found may already be above.
               </p>
             )}
 
@@ -354,7 +345,7 @@ export function ReviewView(props: ReviewViewProps) {
                 <ArrowRight size={16} aria-hidden />
               </button>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPhase({ kind: 'idle' })}>
-                Discard
+                Cancel
               </button>
             </div>
           </div>
@@ -372,7 +363,7 @@ export function ReviewView(props: ReviewViewProps) {
                 className="input"
                 value={filter}
                 onChange={(event) => setFilter(event.target.value)}
-                placeholder="Title, author, journal, PMID…"
+                placeholder="Search your papers"
                 aria-label="Search your papers"
                 spellCheck={false}
               />
@@ -384,14 +375,14 @@ export function ReviewView(props: ReviewViewProps) {
             </div>
             {filter.trim() && (
               <p className="find-count">
-                {matches.length} of {papers.length} {papers.length === 1 ? 'paper' : 'papers'}
+                {matches.length} {matches.length === 1 ? 'paper' : 'papers'}
               </p>
             )}
           </div>
 
           {matches.length === 0 ? (
             <div className="mode-empty">
-              <p>Nothing in your library matches “{filter.trim()}”.</p>
+              <p>None of your papers mention “{filter.trim()}”.</p>
               {parsePaperInput(filter).kind !== 'invalid' && (
                 <button
                   type="button"
@@ -401,7 +392,7 @@ export function ReviewView(props: ReviewViewProps) {
                     importText(filter);
                   }}
                 >
-                  Fetch it instead <ArrowRight size={15} aria-hidden />
+                  Open it instead <ArrowRight size={15} aria-hidden />
                 </button>
               )}
             </div>
@@ -409,59 +400,36 @@ export function ReviewView(props: ReviewViewProps) {
             <div className="sets-grid">
               {matches.map(({ set, front, fields, snippet }) => {
                 const material = materialFor(set);
-                const progress = data.progress[set.id] ?? { cards: {} };
-                const ids = [...material.terms.map((t) => t.id), ...material.clozes.map((c) => c.id)];
-                const mastery = masteryPercent(progress, ids);
                 const subtitle = paperSubtitle(front);
                 return (
                   <div key={set.id} className="set-card">
                     <button type="button" className="set-card-main" onClick={() => props.onOpen(set)}>
-                      <div className="set-card-title">{set.title}</div>
+                      <div className="set-card-title">{plainTitle(set.title)}</div>
                       {subtitle && <div className="set-card-sub">{subtitle}</div>}
                       {front.authors && <div className="set-card-authors">{front.authors}</div>}
                       {fields.length > 0 && (
                         <div className="match-fields">
                           {fields.map((field) => (
                             <span key={field} className="match-chip">
-                              {field === 'id' ? 'ID' : field === 'text' ? 'in text' : field}
+                              {field === 'id' ? 'number' : field === 'text' ? 'in the text' : field}
                             </span>
                           ))}
                         </div>
                       )}
                       {snippet && <p className="match-snippet">{snippet}</p>}
                       <div className="set-card-meta">
-                        <span className="meta-chip">{material.stats.readingMinutes} min</span>
-                        {material.stats.terms > 0 && <span className="meta-chip">{material.stats.terms} terms</span>}
+                        <span>{material.stats.readingMinutes} min read</span>
+                        {/PubMed abstract/i.test(front.source ?? '') && <span>Abstract only</span>}
                       </div>
-                      {mastery > 0 && (
-                        <div className="mastery-row">
-                          <div className="mastery-bar">
-                            <div className="mastery-fill" style={{ width: `${mastery}%` }} />
-                          </div>
-                          <span className="mastery-num">{mastery}%</span>
-                        </div>
-                      )}
                     </button>
-                    <div className="set-card-actions">
-                      <button
-                        type="button"
-                        className="icon-btn"
-                        onClick={() => props.onExport(set)}
-                        aria-label={`Export ${set.title}`}
-                        title="Export as JSON"
-                      >
-                        <Download size={16} aria-hidden />
-                      </button>
-                      <button
-                        type="button"
-                        className="icon-btn icon-btn-danger"
-                        onClick={() => props.onDelete(set)}
-                        aria-label={`Remove ${set.title}`}
-                        title="Remove paper"
-                      >
-                        <Trash2 size={16} aria-hidden />
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      className="link-btn set-card-remove"
+                      onClick={() => props.onDelete(set)}
+                      aria-label={`Remove ${plainTitle(set.title)}`}
+                    >
+                      Remove
+                    </button>
                   </div>
                 );
               })}
@@ -469,6 +437,31 @@ export function ReviewView(props: ReviewViewProps) {
           )}
         </section>
       )}
+
+      <section className="library-backup" aria-label="Backup">
+        {papers.length > 0 && (
+          <p>Clearing this browser’s data deletes your papers and notes. A backup keeps the text and notes, but not the PDF files.</p>
+        )}
+        <div>
+          {papers.length > 0 && (
+            <button type="button" className="btn btn-sm" onClick={props.onBackup}>Download backup</button>
+          )}
+          <button type="button" className={papers.length > 0 ? 'btn btn-sm' : 'link-btn'} onClick={() => restoreInput.current?.click()}>
+            Restore a backup
+          </button>
+          <input
+            ref={restoreInput}
+            type="file"
+            accept="application/json,.json"
+            hidden
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) props.onRestore(file);
+              event.target.value = '';
+            }}
+          />
+        </div>
+      </section>
     </div>
   );
 }

@@ -96,6 +96,19 @@ export function appendPaperNote(markdown: string, note: string): string {
   return `${content.trimEnd()}\n\n${notes}\n\n${body}\n`;
 }
 
+/** Each paragraph under the notes heading. */
+export function listPaperNotes(markdown: string): string[] {
+  const { notes } = splitPaperNotes(markdown);
+  return notes.replace(ADDED_NOTES_HEADING, '').split(/\n{2,}/).map((note) => note.trim()).filter(Boolean);
+}
+
+export function removePaperNote(markdown: string, index: number): string {
+  const { content } = splitPaperNotes(markdown);
+  const kept = listPaperNotes(markdown).filter((_, position) => position !== index);
+  if (kept.length === 0) return `${content.trimEnd()}\n`;
+  return `${content.trimEnd()}\n\n${ADDED_NOTES_HEADING}\n\n${kept.join('\n\n')}\n`;
+}
+
 /**
  * Merge a fresh fetch with the user's current notes. The fetched content wins;
  * the notes section from the current copy is preserved verbatim underneath.
@@ -107,9 +120,12 @@ export function applyPaperRefresh(currentMarkdown: string, fetchedMarkdown: stri
   return `${content.trimEnd()}\n\n${notes}\n`;
 }
 
-/** A short "Journal · Year · PMID" line for cards and headers. */
+/** "Journal of Bacteriology, 2024" for cards and headers. */
 export function paperSubtitle(meta: PaperFrontMatter): string {
-  return [meta.journal, meta.year, meta.pmid ? `PMID ${meta.pmid}` : meta.doi ? `DOI ${meta.doi}` : '']
-    .filter(Boolean)
-    .join(' · ');
+  return [meta.journal, meta.year].filter(Boolean).join(', ');
+}
+
+/** Titles keep Markdown italics for species names. This drops the marks for tabs, buttons and file names. */
+export function plainTitle(title: string): string {
+  return title.replace(/[*_]{1,3}([^*_]+)[*_]{1,3}/g, '$1').replace(/\s+/g, ' ').trim();
 }

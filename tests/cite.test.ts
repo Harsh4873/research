@@ -33,6 +33,14 @@ describe('citations', () => {
     expect(bib).toContain('author = {Benson, D. A. and Cavanaugh, M. and Clark, K.}');
   });
 
+  it('keeps italics out of plain citations and in BibTeX', () => {
+    const paper = { ...genbank, title: 'Resistance in *Mycobacterium tuberculosis* from two hospitals' };
+    expect(toApa(paper)).toContain('Resistance in Mycobacterium tuberculosis from two hospitals.');
+    expect(toRis(paper)).toContain('TI  - Resistance in Mycobacterium tuberculosis from two hospitals');
+    expect(toBibtex(paper)).toContain('title = {Resistance in \\textit{Mycobacterium tuberculosis} from two hospitals}');
+    expect(bibKey(paper)).toBe('benson2013resistance');
+  });
+
   it('writes RIS', () => {
     const ris = toRis(genbank).split('\r\n');
     expect(ris[0]).toBe('TY  - JOUR');

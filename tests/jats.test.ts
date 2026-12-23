@@ -261,6 +261,11 @@ describe('abbreviation mining', () => {
     expect(mined).toContain('- **EF**: environmental filtering');
   });
 
+  it('reads abbreviations made from one long word', () => {
+    const mined = mineAbbreviations('Tuberculosis (TB) is treated with rifampicin (RIF) and isoniazid (INH). The hospital (US) kept samples (SQR).');
+    expect(mined).toEqual(['- **TB**: tuberculosis', '- **RIF**: rifampicin']);
+  });
+
   it('ignores ordinary parentheticals and self-referential pairs', () => {
     const mined = mineAbbreviations('The samples were warm (they had been stored badly) and old (2019).');
     expect(mined).toEqual([]);

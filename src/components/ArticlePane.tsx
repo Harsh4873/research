@@ -204,39 +204,28 @@ export function ArticlePane({
             </select>
           </label>
         )}
-        <span className="article-outline-pct" aria-label="Read so far">{Math.round(progress * 100)}%</span>
         <div className="article-progress" aria-hidden>
           <span style={{ transform: `scaleX(${progress})` }} />
         </div>
       </div>
-      <div className="article-attach">
+      <div className="article-attach" hidden={status === 'ready' || status === 'checking' || status === 'loading'}>
         <FileUp size={16} aria-hidden />
         <span>
-          {status === 'ready' ? (
-            'A PDF is on this device. Switch to PDF to scroll the original. Citations still jump in this text.'
-          ) : status === 'error' ? (
+          {status === 'error' ? (
             <>
-              The PDF could not be downloaded.{' '}
+              The PDF didn’t download.{' '}
               {onRetry && (
-                <button type="button" className="link-btn" onClick={onRetry}>
-                  Try again
-                </button>
-              )}{' '}
-              or{' '}
-              <button type="button" className="link-btn" onClick={() => inputRef.current?.click()}>
-                add a PDF
-              </button>
-              . You can keep reading this text.
+                <>
+                  <button type="button" className="link-btn" onClick={onRetry}>Try again</button>, or{' '}
+                </>
+              )}
+              <button type="button" className="link-btn" onClick={() => inputRef.current?.click()}>add it yourself</button>.
             </>
-          ) : status === 'checking' || status === 'loading' ? (
-            'Looking for an open-access PDF. You can read this text while that finishes.'
           ) : (
             <>
-              No PDF on this device yet.{' '}
-              <button type="button" className="link-btn" onClick={() => inputRef.current?.click()}>
-                Add the PDF
-              </button>{' '}
-              to scroll the original. Citations still jump in this text.
+              Have the PDF?{' '}
+              <button type="button" className="link-btn" onClick={() => inputRef.current?.click()}>Add it</button>{' '}
+              to see the original pages.
             </>
           )}
         </span>

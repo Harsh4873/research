@@ -85,7 +85,7 @@ describe('resizable paper tools panel', () => {
     const html = renderToStaticMarkup(
       <PaperReader set={createPaperSet('Sample', source, 1)} material={extractStudyMaterial(source)}
         mode="explain" onNavigate={vi.fn()} onBack={vi.fn()} backLabel="Papers" onSaveMarkdown={vi.fn()}
-        onAddNote={vi.fn()} onDelete={vi.fn()} onExport={vi.fn()} pdfBytes={null}
+        onAddNote={vi.fn()} onRemoveNote={vi.fn()} onDelete={vi.fn()} pdfBytes={null}
         pdfStatus="missing" onAttachPdf={vi.fn()} />,
     );
     expect(html).toMatch(/<aside[^>]*class="reader-side"[^>]*><div class="side-resizer" role="separator" aria-orientation="vertical"[^>]*tabindex="0"/);

@@ -55,8 +55,8 @@ describe('synthesisMarkdown', () => {
       figures: [{ label: 'Figure 1', caption: 'Overview.' }],
     });
     expect(md.startsWith('# A paper\n\nJournal (2024)')).toBe(true);
-    expect(md).toContain('## The paper in one pass\n\n> It works.\n\n- **Asked:** Does it work?\n- **Found:** Yes.');
-    expect(md.indexOf('## Study at a glance')).toBeLessThan(md.indexOf('## Headline claims'));
+    expect(md).toContain('## In short\n\n> It works.\n\n- **Question:** Does it work?\n- **Result:** Yes.');
+    expect(md.indexOf('## The study')).toBeLessThan(md.indexOf('## Main findings'));
     expect(md).toContain('- **Figure 1.** Overview.');
     expect(md).not.toContain('Section by section');
   });

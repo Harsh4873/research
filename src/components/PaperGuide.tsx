@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, Copy, Crosshair, Languages } from 'lucide-react';
+import { ArrowUpRight, ChevronLeft, ChevronRight, Copy } from 'lucide-react';
 import type { ParsedDoc } from '../model';
 import { copyText } from '../lib/clipboard';
 import { findEvidence, guidePassages, plainEnglish, type GuidePassage } from '../lib/paper-guide';
 import { chatPassages, handoffPrompt, questionContext, requestAnswer, type GuideMode } from '../lib/reader-chat';
 import { TamuConnection, useReaderConnection } from './TamuConnection';
 import { DeviceTranslation } from './DeviceTranslation';
-import { NewTabLink } from './Inline';
 import { AnswerText } from './AnswerText';
 
 interface GuideProps {
@@ -37,32 +36,26 @@ export function PaperGuide({ doc, selected, clearSelection, onLocate }: GuidePro
   };
 
   return (
-    <section className="paper-guide" aria-label="Reading guide">
-      <h2>Reading guide</h2>
-      <TamuConnection />
+    <section className="paper-guide" aria-label="Explain a passage">
       {current ? (
         <>
           <div className="guide-source">
-            <label htmlFor="guide-passage">Passage</label>
-            <p className="guide-hint">Choose a passage or highlight text in the paper.</p>
+            <label htmlFor="guide-passage">Highlight text in the paper, or pick a passage</label>
             <div className="guide-picker">
               <select id="guide-passage" className="input" value={selected ? 'selection' : position} onChange={(e) => changePassage(Number(e.target.value))}>
                 {selected && <option value="selection">{selected.section}</option>}
-                {passages.map((p, i) => <option key={p.id} value={i}>{i + 1}. {p.section} · {p.text.slice(0, 55)}</option>)}
+                {passages.map((p, i) => <option key={p.id} value={i}>{p.section}: {p.text.slice(0, 55)}</option>)}
               </select>
-              <button type="button" className="icon-btn" aria-label="Previous passage" disabled={position === 0} onClick={() => changePassage(position - 1)}><ChevronLeft size={15} /></button>
-              <button type="button" className="icon-btn" aria-label="Next passage" disabled={position >= passages.length - 1} onClick={() => changePassage(position + 1)}><ChevronRight size={15} /></button>
+              <button type="button" className="icon-btn" aria-label="Previous passage" title="Previous passage" disabled={position === 0} onClick={() => changePassage(position - 1)}><ChevronLeft size={15} /></button>
+              <button type="button" className="icon-btn" aria-label="Next passage" title="Next passage" disabled={position >= passages.length - 1} onClick={() => changePassage(position + 1)}><ChevronRight size={15} /></button>
             </div>
-            <details className="guide-original">
-              <summary>Original passage</summary>
-              <blockquote>{current.text}</blockquote>
-            </details>
-            <button type="button" className="link-btn" onClick={() => onLocate(current.text, true)}><Crosshair size={13} aria-hidden /> Show in paper</button>
+            <blockquote className="guide-original">{current.text}</blockquote>
+            <button type="button" className="link-btn" onClick={() => onLocate(current.text, true)}>Show in paper</button>
           </div>
-          <div className="guide-modes" role="group" aria-label="Guide task">
+          <div className="guide-modes" role="group" aria-label="What to do with it">
             {(['explain', 'translate', 'ask'] as const).map((value) => (
               <button type="button" key={value} aria-pressed={mode === value} onClick={() => { setMode(value); setLive(false); }}>
-                {{ explain: 'Plain English', translate: 'Translate', ask: 'Ask' }[value]}
+                {{ explain: 'Explain', translate: 'Translate', ask: 'Ask a question' }[value]}
               </button>
             ))}
           </div>
@@ -70,9 +63,10 @@ export function PaperGuide({ doc, selected, clearSelection, onLocate }: GuidePro
           <GuideTask key={JSON.stringify([mode, current.id, current.text, connection?.model])}
             mode={mode} current={current} passages={passages} question={question} setQuestion={setQuestion} onLocate={(text) => onLocate(text, true)}
             live={live && !!connection} onLive={setLive} />
+          <TamuConnection />
         </>
       ) : (
-        <p className="guide-hint">There’s no readable passage in this import. Select text in the original PDF, open a text-searchable copy, or look up the paper by DOI.</p>
+        <p className="guide-hint">There’s no text to work with here, which happens with scanned PDFs. Try opening the paper by its DOI instead.</p>
       )}
     </section>
   );
@@ -114,17 +108,17 @@ function GuideTask({ mode, current, passages, onLocate, live, onLive, question, 
     setAnswer('');
     void requestAnswer(connection, mode, excerpts, question, request.signal)
       .then((text) => { if (!request.signal.aborted) setAnswer(text); })
-      .catch((err) => { if (!request.signal.aborted) setError(err instanceof Error ? err.message : 'TAMU could not complete the request.'); })
+      .catch((err) => { if (!request.signal.aborted) setError(err instanceof Error ? err.message : 'TAMU AI didn’t answer. Try again.'); })
       .finally(() => { if (!request.signal.aborted) setBusy(false); });
     return () => request.abort();
   }, [connection, mode, excerpts, question, runAutomatically, requestId]);
 
   const copyPrompt = async () => {
     const prompt = handoffPrompt(mode, question, excerpts);
-    if (await copyText(prompt)) setCopyStatus('Copied. Paste the prompt into TAMU Chat.');
+    if (await copyText(prompt)) setCopyStatus('Copied. Now paste it into your AI chat.');
     else {
       setManualPrompt(prompt);
-      setCopyStatus('Select and copy the prompt below.');
+      setCopyStatus('Copy the text below, then paste it into your AI chat.');
       requestAnimationFrame(() => manual.current?.select());
     }
   };
@@ -145,57 +139,56 @@ function GuideTask({ mode, current, passages, onLocate, live, onLive, question, 
               setAnswer(''); setError(''); setCopyStatus(''); setManualPrompt(''); setBusy(false);
             }} />
           <button className="btn btn-primary btn-sm" type="submit" disabled={!valid || busy}>
-            {connection ? 'Ask TAMU AI' : 'Find evidence'} <ArrowDownRight size={14} aria-hidden />
+            {connection ? 'Ask TAMU AI' : 'Find it in the paper'}
           </button>
         </form>
       )}
-      {mode === 'explain' && !answer && (
+      {mode === 'explain' && !answer && localReading !== current.text && (
         <div className="guide-reading">
-          <h3>{localReading === current.text ? 'Original wording' : 'In plain English'}</h3>
+          <h3>With simpler words</h3>
           <p>{localReading}</p>
         </div>
       )}
-      {mode === 'translate' && !answer && <p className="guide-hint">Get an English translation of the current passage.</p>}
       {mode === 'ask' && submitted && !connection && (
         <section className="guide-evidence">
-          <h3>Evidence in this paper</h3>
+          <h3>What the paper says about it</h3>
           {evidence.length ? evidence.map((passage) => (
             <div key={passage.id}><p>{passage.text}</p>
               <button type="button" className="link-btn" onClick={() => onLocate(passage.text)}>{passage.section} <ArrowUpRight size={13} aria-hidden /></button>
             </div>
-          )) : <p>No matching passage found. Try a term the authors use, or ask TAMU AI.</p>}
+          )) : <p>Nothing matched. Try a word the authors would use.</p>}
         </section>
       )}
       {connection && mode !== 'ask' && (
         <div className="guide-run">
           <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => setRequestId((id) => id + 1)}>
-            <Languages size={15} aria-hidden />{mode === 'translate' ? 'Translate to English' : 'Explain with TAMU AI'}
+            {mode === 'translate' ? 'Translate to English' : 'Explain with TAMU AI'}
           </button>
-          <label className="guide-live"><input type="checkbox" checked={live} onChange={(e) => { setRequestId(0); setBusy(false); onLive(e.target.checked); }} /> Run as I change passages</label>
+          <label className="guide-live"><input type="checkbox" checked={live} onChange={(e) => { setRequestId(0); setBusy(false); onLive(e.target.checked); }} /> Do this for each passage I pick</label>
         </div>
       )}
-      {connection && <p className="guide-hint">{connection.model} · {mode === 'ask' ? `Uses ${context.length} paper excerpt${context.length === 1 ? '' : 's'}` : 'Uses the current passage'}</p>}
+      {connection && mode === 'ask' && <p className="guide-hint">Sends {context.length} {context.length === 1 ? 'passage' : 'passages'} from the paper with your question.</p>}
       {busy && <p className="guide-hint" role="status">Waiting for TAMU AI…</p>}
       {error && <p className="guide-error" role="alert">{error}</p>}
       {answer && (
         <section className="guide-reading guide-answer" aria-live="polite">
-          <h3>{mode === 'translate' ? 'English translation' : mode === 'ask' ? 'Answer' : 'In plain English'}</h3>
+          <h3>{mode === 'translate' ? 'In English' : mode === 'ask' ? 'Answer' : 'Explanation'}</h3>
           <AnswerText text={answer} citations={mode === 'ask' ? context.length : 0}
             onCite={mode === 'ask' ? (i) => { const passage = context[i]; if (passage) onLocate(passage.text); } : undefined} />
-          {mode === 'ask' && <details className="guide-citations"><summary>Source passages ({context.length})</summary>
-            {context.map((passage, i) => <button type="button" className="cite-jump" key={passage.id} onClick={() => onLocate(passage.text)}>[{i + 1}] {passage.section} · {passage.text.slice(0, 95)}</button>)}
+          {mode === 'ask' && <details className="guide-citations"><summary>Passages it used ({context.length})</summary>
+            {context.map((passage, i) => <button type="button" className="cite-jump" key={passage.id} onClick={() => onLocate(passage.text)}>[{i + 1}] {passage.section}: {passage.text.slice(0, 95)}</button>)}
           </details>}
         </section>
       )}
       {(!connection || error) && (
         <div className="guide-handoff">
-          <p className="guide-hint">For a {mode === 'ask' ? 'written answer' : mode === 'translate' ? 'translation' : 'full explanation'}, copy the prompt and paste it into TAMU Chat.</p>
-          <div>
-            <button type="button" className="btn btn-sm" disabled={!valid} onClick={() => void copyPrompt()}><Copy size={14} aria-hidden /> Copy prompt</button>
-            <NewTabLink className="guide-chat-link" href="https://tamu.ai/">Open TAMU Chat <ArrowUpRight size={14} aria-hidden /></NewTabLink>
-          </div>
-          {copyStatus && <p className="guide-hint" role="status">{copyStatus}</p>}
-          {manualPrompt && <textarea ref={manual} aria-label="TAMU Chat prompt" className="textarea" rows={4} value={manualPrompt} readOnly />}
+          <button type="button" className="btn btn-sm" disabled={!valid} onClick={() => void copyPrompt()}><Copy size={14} aria-hidden /> Copy for an AI chat</button>
+          <p className="guide-hint" role={copyStatus ? 'status' : undefined}>
+            {copyStatus || (mode === 'ask'
+              ? 'Copies your question with the passages it needs. Paste it into the AI chat you use.'
+              : `Copies this passage with instructions to ${mode === 'translate' ? 'translate' : 'explain'} it. Paste it into the AI chat you use.`)}
+          </p>
+          {manualPrompt && <textarea ref={manual} aria-label="Text to copy" className="textarea" rows={4} value={manualPrompt} readOnly />}
         </div>
       )}
     </div>

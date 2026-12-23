@@ -44,8 +44,8 @@ export const fullTextRetry = { attempts: 3, pauseMs: 400 };
 export class ArchiveBusyError extends PaperLookupError {
   readonly status: number;
   constructor(status: number) {
-    const detail = status > 0 ? `The archive replied ${status}.` : 'The archive could not be reached.';
-    super(detail, 'The full text was not saved in its place. Try again in a moment.');
+    const detail = status > 0 ? 'The paper archive is busy.' : 'Couldn’t reach the paper archive.';
+    super(detail, 'Try again in a moment.');
     this.name = 'ArchiveBusyError';
     this.status = status;
   }
@@ -80,13 +80,13 @@ async function getJson(url: string, signal?: AbortSignal): Promise<unknown> {
       lastStatus = response.status;
       continue;
     }
-    if (!response.ok) throw new PaperLookupError(`The lookup service replied ${response.status}.`);
+    if (!response.ok) throw new PaperLookupError('The paper archive isn’t answering. Try again in a moment.');
     try {
       return await response.json();
     } catch (error) {
       if (isAbort(error)) throw error;
       // A 200 that is not JSON is a bad reply, not a busy archive.
-      throw new PaperLookupError('The lookup service returned an unreadable reply.');
+      throw new PaperLookupError('The paper archive sent something unreadable. Try again in a moment.');
     }
   }
   throw new ArchiveBusyError(lastStatus);
@@ -355,11 +355,11 @@ export function abstractOnlyMarkdown(meta: PaperMeta, abstractText: string | und
     [
       '>',
       clean
-        ? 'Only the abstract is machine-readable for this article, so this set covers the abstract and metadata.'
-        : 'No abstract is available for this record, so this set covers the metadata only.',
+        ? 'Only the abstract is free to read here.'
+        : 'There is no abstract for this paper.',
       meta.doi ? `Full article: https://doi.org/${meta.doi}` : '',
       meta.pmid ? `PubMed: https://pubmed.ncbi.nlm.nih.gov/${meta.pmid}/` : '',
-      'To study the whole paper, download the publisher PDF and drop it on Papers.',
+      'If you have the PDF, add it to read the whole paper.',
     ]
       .filter(Boolean)
       .join(' '),
@@ -422,8 +422,8 @@ export async function lookupPaper(id: PaperId, signal?: AbortSignal): Promise<Lo
   if (!record) {
     if (lookupError) throw lookupError;
     throw new PaperLookupError(
-      'No article matched that identifier.',
-      'Check the PMID, PMCID, or DOI, or upload the PDF instead.',
+      'No paper has that number or DOI.',
+      'Check it, or add the PDF instead.',
     );
   }
 
@@ -454,7 +454,7 @@ export async function lookupPaper(id: PaperId, signal?: AbortSignal): Promise<Lo
         pmid: meta.pmid,
         pmcid,
         doi: meta.doi,
-        sourceNote: `${archive} full text (JATS) · ${pmcid}`,
+        sourceNote: `${archive} full text (${pmcid})`,
         pdfUrl: pdfUrls[0],
       });
       if (jatsIsFullText(converted, source.xml)) {
@@ -490,7 +490,7 @@ export async function lookupPaper(id: PaperId, signal?: AbortSignal): Promise<Lo
         fallbackTitle: meta.title,
         knownPaper: meta,
         signal,
-        sourceNote: meta.pmid ? `Open access PDF · PMID ${meta.pmid}` : 'Open access PDF',
+        sourceNote: meta.pmid ? `Open access PDF (PMID ${meta.pmid})` : 'Open access PDF',
       });
       if (!converted.hasText) {
         scannedPdf = buf;
@@ -516,13 +516,13 @@ export async function lookupPaper(id: PaperId, signal?: AbortSignal): Promise<Lo
   const conversion = abstractOnlyMarkdown(
     meta,
     abstractText,
-    meta.pmid ? `PubMed abstract · PMID ${meta.pmid}` : 'PubMed abstract',
+    meta.pmid ? `PubMed abstract (PMID ${meta.pmid})` : 'PubMed abstract',
   );
   const note = pdfAttempted
-    ? 'The publisher lists an open-access PDF, but it is not readable from this app (browser wall). Only the abstract was imported. Open the DOI in a browser and drop the PDF on Papers for the full paper.'
+    ? 'The full paper is free, but its site doesn’t let other pages open it, so this is the abstract. Save the PDF from the DOI link, then press More and Add the PDF.'
     : pmcid
-      ? 'Only the abstract is machine-readable for this article.'
-      : 'This article is not in PubMed Central, so only the abstract is available.';
+      ? 'Only the abstract could be opened for this paper.'
+      : 'This paper isn’t in PubMed Central, so only the abstract is free to read.';
   return {
     ...conversion,
     fullText: false,

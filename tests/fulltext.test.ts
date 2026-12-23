@@ -132,8 +132,8 @@ describe('fetchAnyFullTextXml', () => {
     });
     const error = await fetchAnyFullTextXml('PMC900001').catch((err: unknown) => err);
     expect(error).toBeInstanceOf(ArchiveBusyError);
-    expect((error as Error).message).toMatch(/could not be reached/i);
-    expect((error as Error).message).not.toMatch(/429/);
+    expect((error as Error).message).toMatch(/couldn’t reach/i);
+    expect((error as ArchiveBusyError).status).toBe(0);
   });
 
   it('accepts a PMC id written either way', async () => {
@@ -179,7 +179,7 @@ describe('lookupPaper reaches author manuscripts', () => {
     expect(result.fullText).toBe(true);
     expect(result.openAccessNote).toMatch(/PubMed Central/);
     expect(result.markdown).toContain('## Methods');
-    expect(result.markdown).toContain('PubMed Central full text (JATS)');
+    expect(result.markdown).toContain('PubMed Central full text (PMC');
   });
 
   it('still falls back to the abstract when PMC holds only a citation', async () => {
@@ -203,7 +203,7 @@ describe('lookupPaper reaches author manuscripts', () => {
     });
     const error = await lookupPaper({ kind: 'pmcid', value: 'PMC900001' }).catch((err: unknown) => err);
     expect(error).toBeInstanceOf(ArchiveBusyError);
-    expect((error as Error).message).toMatch(/429/);
+    expect((error as ArchiveBusyError).status).toBe(429);
   });
 
   it('does not save an abstract when the abstract request is rate limited', async () => {
@@ -303,7 +303,7 @@ describe('open-access PDF fallback', () => {
     });
     const result = await lookupPaper({ kind: 'pmid', value: '8662850' });
     expect(result.fullText).toBe(false);
-    expect(result.openAccessNote).toMatch(/browser wall/i);
+    expect(result.openAccessNote).toMatch(/doesn’t let other pages open it/);
     expect(result.markdown).toContain('Rho-dependent termination');
     expect(result.markdown).toMatch(/PubMed abstract/);
   });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BLANK, extractStudyMaterial, hashId, normalizeKey } from '../src/lib/extract';
-import { SAMPLE_MARKDOWN } from '../src/lib/sample';
+import { SAMPLE_MARKDOWN } from './sample-notes';
 
 describe('term extraction', () => {
   it('harvests bold-term bullets with ":" and "—" separators', () => {

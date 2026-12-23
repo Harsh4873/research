@@ -4,9 +4,9 @@ import { fetchRelated, type RelatedKind, type RelatedPaper, type RelatedResult }
 import { NewTabLink } from './Inline';
 
 const KINDS: Array<{ id: RelatedKind; label: string; empty: string }> = [
-  { id: 'similar', label: 'Similar', empty: 'PubMed lists no similar articles for this paper.' },
-  { id: 'citedBy', label: 'Cited by', empty: 'No papers in PubMed Central cite this one yet.' },
-  { id: 'references', label: 'References', empty: 'PubMed has no linked reference list for this paper.' },
+  { id: 'similar', label: 'Similar', empty: 'PubMed has no similar papers for this one.' },
+  { id: 'citedBy', label: 'Cited by', empty: 'No papers cite this one yet, as far as PubMed Central knows.' },
+  { id: 'references', label: 'References', empty: 'PubMed has no reference list for this paper.' },
 ];
 
 type State =
@@ -28,11 +28,11 @@ function RelatedRow({ paper }: { paper: RelatedPaper }) {
           {paper.title}
         </NewTabLink>
         <div className="related-meta">
-          {[paper.authors, paper.journal, paper.year].filter(Boolean).join(' · ')}
+          {[paper.authors, [paper.journal, paper.year].filter(Boolean).join(', ')].filter(Boolean).map((part) => part!.replace(/\.$/, '')).join('. ')}
           {paper.pmcid && <span className="related-badge" title="Free full text in PubMed Central">Full text</span>}
         </div>
       </div>
-      <a className="btn btn-sm btn-ghost related-open" href={`#${openPaperHash(paper.pmid)}`} title="Add this paper to your library and open it">
+      <a className="btn btn-sm btn-ghost related-open" href={`#${openPaperHash(paper.pmid)}`} title="Open this paper here">
         Open here <ArrowUpRight size={13} aria-hidden />
       </a>
     </li>
@@ -65,7 +65,7 @@ export function RelatedView({ pmid, doi }: { pmid?: string; doi?: string }) {
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
-        setState({ kind: 'error', message: (error as Error)?.message || 'PubMed did not answer.' });
+        setState({ kind: 'error', message: (error as Error)?.message || 'It didn’t answer.' });
       });
     return () => controller.abort();
   }, [pmid, doi, nonce]);
@@ -73,21 +73,21 @@ export function RelatedView({ pmid, doi }: { pmid?: string; doi?: string }) {
   if (state.kind === 'none') {
     return (
       <div className="mode-empty">
-        <p>Related papers come from PubMed, and this paper has no PubMed record to start from.</p>
+        <p>Related papers come from PubMed, and this one isn’t in PubMed.</p>
       </div>
     );
   }
   if (state.kind === 'loading') {
     return (
       <div className="mode-empty" role="status">
-        <p>Finding similar, citing, and cited papers in PubMed…</p>
+        <p>Looking on PubMed…</p>
       </div>
     );
   }
   if (state.kind === 'error') {
     return (
       <div className="mode-empty" role="alert">
-        <p>Could not reach PubMed: {state.message}</p>
+        <p>Couldn’t reach PubMed. {state.message}</p>
         <button type="button" className="btn btn-sm btn-ghost" onClick={() => setNonce((n) => n + 1)}>
           <RefreshCw size={14} aria-hidden /> Try again
         </button>
@@ -103,9 +103,6 @@ export function RelatedView({ pmid, doi }: { pmid?: string; doi?: string }) {
   return (
     <div className="paper-pane fade-in related-view">
       <section className="pane-section">
-        <h2 className="pane-title">
-          <Network size={18} aria-hidden /> Related papers
-        </h2>
         <div className="cite-tabs related-tabs" role="group" aria-label="Related list">
           {KINDS.map((item) => (
             <button
@@ -146,7 +143,7 @@ export function RelatedView({ pmid, doi }: { pmid?: string; doi?: string }) {
             )}
           </>
         )}
-        <p className="pane-note">From PubMed's links between records. Citation counts cover papers in PubMed Central.</p>
+        <p className="pane-note">From PubMed. “Cited by” only counts papers in PubMed Central.</p>
       </section>
     </div>
   );

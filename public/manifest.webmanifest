@@ -1,7 +1,7 @@
 {
   "name": "Paper reader",
   "short_name": "Paper reader",
-  "description": "Read papers: skim, notes, data, claims, and find. Everything stays on this device.",
+  "description": "Read a research paper next to its summary, findings, tables, figures and related papers.",
   "id": "/research/",
   "start_url": "/research/",
   "scope": "/research/",

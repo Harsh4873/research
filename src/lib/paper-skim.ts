@@ -26,6 +26,8 @@ export interface SkimSection {
   finding: string;
   /** Limitation or hedge the reader should not miss. */
   caveat: string;
+  /** The sentence a structured abstract labels as its conclusion. */
+  conclusion: string;
 }
 
 export interface PaperBrief {
@@ -59,7 +61,7 @@ export const NUMBER_RE = new RegExp(
 );
 
 const AIM_RE =
-  /\b(?:we (?:aim(?:ed)? to|sought to|asked whether|investigated whether|examined whether|tested (?:whether|the hypothesis)|hypothesi[sz]ed that|set out to)|the (?:aim|purpose|objective|goal) of this (?:study|work|paper|analysis)|this (?:study|work|paper) (?:aimed to|was designed to|investigates|examines|asks whether))\b/i;
+  /\b(?:we (?:aim(?:ed)? to|sought to|asked (?:whether|if|how|what|which|why)|wanted to (?:know|test|find out)|investigated whether|examined whether|tested (?:whether|the hypothesis)|hypothesi[sz]ed that|set out to)|the (?:aim|purpose|objective|goal) of this (?:study|work|paper|analysis)|this (?:study|work|paper) (?:aimed to|was designed to|investigates|examines|asks whether))\b/i;
 const FINDING_RE =
   /\b(?:we (?:found|discovered|observed|identified|detected|show|showed|demonstrate[d]?|report|reveal(?:ed)?|establish(?:ed)?)|our (?:results?|data|findings?) (?:show|showed|suggest|indicate|demonstrate|reveal|support|confirm)|(?:results?|findings?|data) (?:show|showed|suggest|indicate|demonstrate|reveal) that|was (?:significantly|strongly|markedly)|(?:significantly|markedly) (?:higher|lower|greater|increased|decreased|reduced|associated)|taken together|in (?:summary|conclusion)|these (?:results?|findings?) (?:support|suggest|indicate))\b/i;
 const DESIGN_RE =
@@ -158,6 +160,8 @@ export function scoreSkimSentence(sentence: string, role: SectionRole, title = '
 interface RankedSentence {
   text: string;
   score: number;
+  /** Position in the section, so picked sentences read in the order they were written. */
+  order: number;
 }
 
 function rankSentences(text: string, role: SectionRole, title: string): RankedSentence[] {
@@ -177,7 +181,7 @@ function rankSentences(text: string, role: SectionRole, title: string): RankedSe
     const key = sentence.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
-    ranked.push({ text: sentence, score: scoreSkimSentence(sentence, role, title) });
+    ranked.push({ text: sentence, score: scoreSkimSentence(sentence, role, title), order: ranked.length });
   }
   return ranked.sort((a, b) => b.score - a.score);
 }
@@ -201,17 +205,17 @@ function pickGist(ranked: RankedSentence[], role: SectionRole): { gist: string; 
     if (findings.length) preferred = findings;
   }
   const lead = (preferred.length > 0 ? preferred : pool)[0];
-  const gistParts = [lead.text];
+  const picked = [lead];
   const second = pool.find(
     (row) =>
       row.text !== lead.text &&
       row.score >= Math.max(1, lead.score - 3) &&
       findNumbers(row.text).length > 0 &&
-      !gistParts[0].includes(row.text.slice(0, 40)),
+      !lead.text.includes(row.text.slice(0, 40)),
   );
-  if (second && (gistParts[0] + ' ' + second.text).length <= 420) gistParts.push(second.text);
+  if (second && (lead.text + ' ' + second.text).length <= 420) picked.push(second);
 
-  const gist = clip(gistParts.join(' '));
+  const gist = clip(picked.sort((a, b) => a.order - b.order).map((row) => row.text).join(' '));
   const bullets = pool
     .filter((row) => row.text !== lead.text && row.text !== second?.text && row.score >= 3)
     .slice(0, 2)
@@ -243,14 +247,31 @@ export function summarizeSection(
         ? ranked.find((row) => row.score >= 2 && findNumbers(row.text).length > 0)?.text
         : '',
     ),
-    caveat: pickMatching(ranked, CAVEAT_RE, 0),
+    caveat: statedLimitation(ranked) || pickMatching(ranked, CAVEAT_RE, 0),
+    conclusion: role === 'abstract' ? labelledConclusion(text) : '',
   };
+}
+
+/** "This study has limitations." says nothing on its own, so use the sentence after it. */
+function statedLimitation(ranked: RankedSentence[]): string {
+  const inOrder = [...ranked].sort((a, b) => a.order - b.order);
+  const at = inOrder.findIndex((row) => row.text.length < 90 && /\b(?:has|have|are|were|several|some|important) (?:\w+ )?limitations?\b/i.test(row.text));
+  const next = at === -1 ? undefined : inOrder[at + 1];
+  if (!next || next.text.length < 28) return '';
+  return clip(next.text.replace(/^First(?:ly)?,\s*/i, '').replace(/^./, (letter) => letter.toUpperCase()));
+}
+
+/** "Conclusions: …" in a structured abstract is the authors' own one-line summary. */
+function labelledConclusion(text: string): string {
+  const match = /(?:^|\n|\s)(?:[-*•]\s*)?\**(?:conclusions?|interpretation)\**\s*[:—–-]\s*\**\s*([^\n]+)/i.exec(text);
+  return match ? clip(splitSentences(match[1].replace(/\*\*/g, '')).slice(0, 2).join(' '), 320) : '';
 }
 
 function firstOf(...values: Array<string | undefined>): string {
   for (const value of values) {
-    const clean = (value ?? '').trim();
-    if (clean.length >= 24) return clip(clean);
+    // "Results: Mutations were found" reads better without the abstract's own label.
+    const clean = (value ?? '').trim().replace(STRUCTURED_LABEL_RE, '');
+    if (clean.length >= 24) return clip(clean.charAt(0).toUpperCase() + clean.slice(1));
   }
   return '';
 }
@@ -278,7 +299,7 @@ export function buildPaperBrief(sections: SkimSection[]): PaperBrief {
     conclusion?.caveat,
     discussion?.gist && CAVEAT_RE.test(discussion.gist) ? discussion.gist : '',
   );
-  const verdict = firstOf(conclusion?.gist, abstract?.finding, found, asked);
+  const verdict = firstOf(abstract?.conclusion, conclusion?.gist, abstract?.finding, found, asked);
 
   return { verdict, asked, did, found, caveat };
 }

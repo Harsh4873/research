@@ -2,24 +2,17 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   ArrowLeft,
   BookOpen,
-  Download,
-  Highlighter,
-  FileText,
-  NotebookPen,
   ExternalLink,
-  FileUp,
-  Pencil,
-  BookMarked,
+  Highlighter,
+  NotebookPen,
   Quote,
-  RefreshCw,
   Search,
   Table2,
-  Trash2,
   Zap,
   Network,
 } from 'lucide-react';
 import type { Mode, StudyMaterial, StudySet } from '../model';
-import { paperSubtitle } from '../lib/paper-set';
+import { paperSubtitle, plainTitle } from '../lib/paper-set';
 import { PaperGuide } from './PaperGuide';
 import type { GuidePassage } from '../lib/paper-guide';
 import { NotesView } from './NotesView';
@@ -31,15 +24,17 @@ import { PdfEmbed, pdfSources } from './PdfEmbed';
 import { CitePanel } from './CitePanel';
 import { RelatedView } from './RelatedView';
 import { SideResizer, useSideWidth } from './SideResizer';
+import { MoreMenu } from './MoreMenu';
+import { downloadText } from './PaperViews';
 
 const TABS: { mode: Mode; label: string; icon: typeof BookOpen }[] = [
-  { mode: 'explain', label: 'Explain', icon: NotebookPen },
-  { mode: 'skim', label: 'Skim', icon: Zap },
-  { mode: 'notes', label: 'Notes', icon: BookOpen },
-  { mode: 'data', label: 'Data', icon: Table2 },
-  { mode: 'claims', label: 'Claims', icon: Quote },
-  { mode: 'find', label: 'Find', icon: Search },
+  { mode: 'skim', label: 'Summary', icon: Zap },
+  { mode: 'claims', label: 'Findings', icon: Quote },
+  { mode: 'data', label: 'Tables and figures', icon: Table2 },
+  { mode: 'find', label: 'Search', icon: Search },
   { mode: 'related', label: 'Related', icon: Network },
+  { mode: 'notes', label: 'Notes', icon: BookOpen },
+  { mode: 'explain', label: 'Explain', icon: NotebookPen },
 ];
 
 export function PaperReader({
@@ -51,8 +46,8 @@ export function PaperReader({
   backLabel,
   onSaveMarkdown,
   onAddNote,
+  onRemoveNote,
   onDelete,
-  onExport,
   onRefresh,
   pdfBytes,
   pdfStatus,
@@ -67,8 +62,8 @@ export function PaperReader({
   backLabel: string;
   onSaveMarkdown: (markdown: string) => void;
   onAddNote: (note: string) => void;
+  onRemoveNote: (index: number) => void;
   onDelete: () => void;
-  onExport: () => void;
   onRefresh?: (set: StudySet) => Promise<string>;
   pdfBytes: ArrayBuffer | null;
   pdfStatus: PdfLoadStatus;
@@ -103,7 +98,7 @@ export function PaperReader({
       }
       const text = selection?.toString().replace(/\s+/g, ' ').trim() ?? '';
       const page = region(range.startContainer)?.closest<HTMLElement>('[data-page]')?.dataset.page;
-      setHighlight(text ? { id: 'selection', section: page ? `Selection · page ${page}` : 'Selected text', text } : null);
+      setHighlight(text ? { id: 'selection', section: page ? `Selected text, page ${page}` : 'Selected text', text } : null);
     };
     document.addEventListener('selectionchange', capture);
     return () => document.removeEventListener('selectionchange', capture);
@@ -115,11 +110,8 @@ export function PaperReader({
   const publisherPdf = front.pdfurl && /^https:\/\//i.test(front.pdfurl) ? front.pdfurl :
     front.pmcid && /^PMC\d+$/i.test(front.pmcid) ? `https://europepmc.org/articles/${front.pmcid}?pdf=render` : undefined;
   const embedSources = pdfSources(front);
-  const active = TABS.some((tab) => tab.mode === mode) ? mode : 'explain';
+  const active = TABS.some((tab) => tab.mode === mode) ? mode : 'skim';
   const abstractOnly = /PubMed abstract/i.test(front.source ?? '');
-  const refreshTitle = abstractOnly
-    ? 'Re-fetch this paper. The full text may be available now'
-    : 'Re-fetch this paper from its source';
 
   const jump = (text: string, reveal = true) => {
     setLocate({ text, id: Date.now() });
@@ -157,7 +149,7 @@ export function PaperReader({
                 onNavigate('explain');
                 setPane('tools');
               }}>
-              <Highlighter size={14} aria-hidden /> {highlight.text.length > 12000 ? 'Select up to 12,000 characters' : 'Use selection'}
+              <Highlighter size={14} aria-hidden /> {highlight.text.length > 12000 ? 'That’s too much text' : 'Explain selection'}
             </button>
           )}
         </div>
@@ -166,7 +158,7 @@ export function PaperReader({
             Paper
           </button>
           <button type="button" className={pane === 'tools' ? 'reader-switch-on' : ''} aria-pressed={pane === 'tools'} onClick={() => setPane('tools')}>
-            Tools
+            Summary and tools
           </button>
         </div>
         {showPdf ? (
@@ -185,13 +177,13 @@ export function PaperReader({
               {pdfStatus === 'error'
                 ? 'The PDF could not be downloaded.'
                 : pdfStatus === 'missing'
-                  ? 'No PDF on this device.'
+                  ? 'There’s no PDF for this paper yet.'
                   : 'Opening the PDF…'}
             </p>
             <p>
-              <button type="button" className="link-btn" onClick={() => fileRef.current?.click()}>Add a PDF</button>{' · '}
+              <button type="button" className="link-btn" onClick={() => fileRef.current?.click()}>Add the PDF</button>{' or '}
               <button type="button" className="link-btn" onClick={() => chooseFormat('text')}>
-                Read the text
+                read the text
               </button>
               {pdfStatus === 'error' && onRetryPdf ? (
                 <>
@@ -224,81 +216,55 @@ export function PaperReader({
             <div className="set-actions">
               <button
                 type="button"
-                className={`icon-btn ${citing ? 'icon-btn-on' : ''}`}
-                title="Cite this paper"
-                aria-label="Cite this paper"
+                className={`btn btn-sm ${citing ? 'btn-on' : ''}`}
                 aria-expanded={citing}
                 onClick={() => setCiting((value) => !value)}
               >
-                <BookMarked size={16} aria-hidden />
+                Cite
               </button>
-              <button
-                type="button"
-                className="icon-btn"
-                title="Add or replace the PDF"
-                aria-label="Add or replace the PDF"
-                onClick={() => fileRef.current?.click()}
-              >
-                <FileUp size={16} aria-hidden />
-              </button>
-              <button
-                type="button"
-                className="icon-btn"
-                title="Edit source markdown"
-                aria-label="Edit source markdown"
-                onClick={() => {
-                  if (!editing) {
-                    setDraft(set.markdown);
-                    setEditorBase(set.markdown);
-                  }
-                  setEditing((value) => !value);
-                }}
-              >
-                <Pencil size={16} aria-hidden />
-              </button>
-              {onRefresh && (front.pmcid || front.pmid || front.doi) ? (
-                <button
-                  type="button"
-                  className="icon-btn"
-                  title={refreshTitle}
-                  aria-label={refreshTitle}
-                  disabled={refreshing}
-                  onClick={async () => {
-                    setRefreshing(true);
-                    try {
-                      setRefreshNote(await onRefresh(set));
-                    } finally {
-                      setRefreshing(false);
-                    }
-                  }}
-                >
-                  <RefreshCw size={16} aria-hidden className={refreshing ? 'spin' : undefined} />
-                </button>
-              ) : null}
-              <button type="button" className="icon-btn" title="Download Markdown" aria-label="Download Markdown" onClick={() => {
-                const url = URL.createObjectURL(new Blob([set.markdown], { type: 'text/markdown' }));
-                const link = document.createElement('a');
-                link.href = url;
-                link.download = (set.title.replace(/[^\w-]+/g, '-').slice(0, 80) || 'paper') + '.md';
-                link.click();
-                window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-              }}>
-                <FileText size={16} aria-hidden />
-              </button>
-              <button type="button" className="icon-btn" title="Export as JSON" aria-label="Export as JSON" onClick={onExport}>
-                <Download size={16} aria-hidden />
-              </button>
-              <button type="button" className="icon-btn icon-btn-danger" title="Remove paper" aria-label="Remove paper" onClick={onDelete}>
-                <Trash2 size={16} aria-hidden />
-              </button>
+              <MoreMenu
+                items={[
+                  { label: pdfBytes ? 'Replace the PDF' : 'Add the PDF', onSelect: () => fileRef.current?.click() },
+                  ...(onRefresh && (front.pmcid || front.pmid || front.doi)
+                    ? [{
+                        label: refreshing ? 'Checking…' : abstractOnly ? 'Look for the full text' : 'Check for a newer copy',
+                        disabled: refreshing,
+                        onSelect: async () => {
+                          setRefreshing(true);
+                          try {
+                            setRefreshNote(await onRefresh(set));
+                          } finally {
+                            setRefreshing(false);
+                          }
+                        },
+                      }]
+                    : []),
+                  {
+                    label: 'Download the text',
+                    onSelect: () => downloadText(
+                      set.markdown.replace(/^---\n[\s\S]*?\n---\n+/, ''),
+                      `${plainTitle(set.title).replace(/[^\w-]+/g, '-').slice(0, 80) || 'paper'}.md`,
+                      'text/markdown',
+                    ),
+                  },
+                  {
+                    label: 'Edit the text',
+                    onSelect: () => {
+                      setDraft(set.markdown);
+                      setEditorBase(set.markdown);
+                      setEditing(true);
+                    },
+                  },
+                  { label: 'Remove this paper', danger: true, onSelect: onDelete },
+                ]}
+              />
             </div>
           </div>
-          <h1 className="reader-title">{set.title}</h1>
+          <h1 className="reader-title">{plainTitle(set.title)}</h1>
           <div className="reader-meta">
-            {abstractOnly && <span>{material.doc.blocks.some((block) => block.type === 'heading' && /^abstract$/i.test(block.text)) ? 'Abstract only' : 'Citation only'}</span>}
-            {front.textlayer === 'empty' && <span>Scanned PDF</span>}
+            {front.textlayer === 'empty' && <span>Scanned PDF, so its text can’t be read</span>}
             {subtitle && <span>{subtitle}</span>}
-            {publisherPdf && <NewTabLink href={publisherPdf}>Source PDF <ExternalLink size={11} aria-hidden /></NewTabLink>}
+            {publisherPdf && <NewTabLink href={publisherPdf}>PDF <ExternalLink size={11} aria-hidden /></NewTabLink>}
             {front.doi && (
               <NewTabLink href={`https://doi.org/${front.doi}`}>
                 DOI <ExternalLink size={11} aria-hidden />
@@ -311,7 +277,7 @@ export function PaperReader({
             )}
             {front.pmcid && (
               <NewTabLink href={`https://www.ncbi.nlm.nih.gov/pmc/articles/${front.pmcid}/`}>
-                {front.pmcid} <ExternalLink size={11} aria-hidden />
+                PubMed Central <ExternalLink size={11} aria-hidden />
               </NewTabLink>
             )}
           </div>
@@ -343,11 +309,19 @@ export function PaperReader({
           />
         )}
 
+        {abstractOnly && !refreshNote && (
+          <div className="refresh-note">
+            Only the abstract is free to read.{' '}
+            <button type="button" className="link-btn" onClick={() => fileRef.current?.click()}>Add the PDF</button>{' '}
+            if you have it, and the summary will cover the whole paper.
+          </div>
+        )}
         {refreshNote && (
           <div className="refresh-note" role="status">
             {refreshNote}
+            {' '}
             <button type="button" className="link-btn" onClick={() => setRefreshNote(null)}>
-              Dismiss
+              Close
             </button>
           </div>
         )}
@@ -356,7 +330,7 @@ export function PaperReader({
           <div className="source-editor">
             {editorStale && (
               <p id="editor-stale" className="editor-stale" role="status">
-                The saved paper changed while this editor was open. Reload the editor before saving.
+                This paper changed while you were editing. Load the new version before you save.
                 <button
                   type="button"
                   className="link-btn"
@@ -365,7 +339,7 @@ export function PaperReader({
                     setEditorBase(set.markdown);
                   }}
                 >
-                  Reload editor
+                  Load new version
                 </button>
               </p>
             )}
@@ -396,7 +370,7 @@ export function PaperReader({
             Paper
           </button>
           <button type="button" className={pane === 'tools' ? 'reader-switch-on' : ''} aria-pressed={pane === 'tools'} onClick={() => setPane('tools')}>
-            Tools
+            Summary and tools
           </button>
         </div>
 
@@ -419,7 +393,7 @@ export function PaperReader({
 
         <div className="reader-body">
           {active === 'explain' && <PaperGuide doc={material.doc} selected={selected} clearSelection={() => setSelected(null)} onLocate={jump} />}
-          {active === 'notes' && <NotesView material={material} markdown={set.markdown} onAddNote={onAddNote} />}
+          {active === 'notes' && <NotesView material={material} markdown={set.markdown} onAddNote={onAddNote} onRemoveNote={onRemoveNote} />}
           {active === 'data' && <DataView doc={material.doc} pmcid={front.pmcid} setId={set.id} onLocate={jump} />}
           {active === 'claims' && <ClaimsView doc={material.doc} pmcid={front.pmcid} setId={set.id} onLocate={jump} />}
           {active === 'find' && <FindView doc={material.doc} setId={set.id} onLocate={jump} />}

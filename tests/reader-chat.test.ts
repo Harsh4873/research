@@ -57,7 +57,7 @@ describe('direct personal TAMU connection', () => {
     expect(options.body).not.toContain(key);
   });
 
-  it.each([[401, /rejected the API key/], [403, /denied access/], [429, /usage limit/], [500, /HTTP 500/]] as const)(
+  it.each([[401, /didn’t accept that key/], [403, /can’t use this/], [429, /limit/], [500, /error 500/]] as const)(
     'reports status %s without exposing upstream error details', async (status, message) => {
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('private upstream detail', { status })));
       await expect(connectReader(key, signal)).rejects.toThrow(message);
@@ -70,8 +70,8 @@ describe('direct personal TAMU connection', () => {
       .mockResolvedValueOnce(new Response('invalid JSON'))
       .mockResolvedValueOnce(Response.json({ choices: [] }));
     vi.stubGlobal('fetch', fetchMock);
-    await expect(connectReader(key, signal)).rejects.toThrow(/browser could not read TAMU/);
-    await expect(connectReader(key, signal)).rejects.toThrow(/unreadable response/);
+    await expect(connectReader(key, signal)).rejects.toThrow(/Couldn’t reach TAMU AI/);
+    await expect(connectReader(key, signal)).rejects.toThrow(/something unreadable/);
     await expect(requestAnswer(connection, 'translate', passages, '', signal)).rejects.toThrow(/empty answer/);
     await expect(connectReader(key, AbortSignal.abort())).rejects.toMatchObject({ name: 'AbortError' });
     expect(fetchMock).toHaveBeenCalledTimes(3);

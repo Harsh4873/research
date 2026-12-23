@@ -17,18 +17,18 @@ export function pdfSources(front: Record<string, string | undefined>): PdfSource
   const out: PdfSource[] = [];
   const pmcid = front.pmcid && /^PMC\d+$/i.test(front.pmcid) ? front.pmcid.toUpperCase() : undefined;
   if (pmcid) {
-    out.push({ label: 'Europe PMC', url: `https://europepmc.org/articles/${pmcid}?pdf=render`, note: 'Archived copy, opens directly' });
+    out.push({ label: 'Europe PMC', url: `https://europepmc.org/articles/${pmcid}?pdf=render`, note: 'Opens the PDF' });
   }
   const doi = front.doi?.trim().replace(/^https?:\/\/(dx\.)?doi\.org\//i, '');
   if (doi && /^10\.\d{4,9}\/\S+$/.test(doi)) {
-    out.push({ label: 'Publisher', url: `https://doi.org/${doi}`, note: 'The journal’s article page' });
+    out.push({ label: 'Publisher', url: `https://doi.org/${doi}`, note: 'The journal’s page' });
   }
   if (front.pdfurl && /^https:\/\//i.test(front.pdfurl)) {
-    out.push({ label: 'Listed full text', url: front.pdfurl, note: 'Where the archive points for the full text' });
+    out.push({ label: 'Full text', url: front.pdfurl, note: 'The link the archive gives' });
   }
   if (pmcid) {
     out.push({ label: 'PubMed Central', url: `https://pmc.ncbi.nlm.nih.gov/articles/${pmcid}/pdf/`, note: 'NCBI’s copy' });
-    out.push({ label: 'PMC open data', url: openDataPdfUrl(pmcid), note: 'Downloads the file, ready to add here' });
+    out.push({ label: 'PubMed Central', url: openDataPdfUrl(pmcid), note: 'Downloads the file' });
   }
   return out.filter((source, index) => out.findIndex((other) => other.url === source.url) === index);
 }
@@ -59,11 +59,11 @@ export function PdfEmbed({
     <div className="pdf-embed">
       <div className="pdf-embed-card">
         <FileText size={28} aria-hidden className="pdf-embed-icon" />
-        <h3>The published PDF</h3>
+        <h3>{status === 'loading' ? 'Getting the PDF' : 'The PDF opens on its own page'}</h3>
         <p className="pdf-embed-note">
           {status === 'loading'
-            ? 'Still downloading the PDF. You can open the published copy now.'
-            : 'The download into the app did not go through. The published copy, with every figure and table as printed, is one click away.'}
+            ? 'You can open it at the source while you wait.'
+            : 'It couldn’t be shown here. Open it at the source, or download it and add the file.'}
         </p>
         <a className="btn btn-primary" href={first.url} target="_blank" rel="noreferrer noopener">
           Open the PDF from {first.label} <ExternalLink size={14} aria-hidden />
@@ -82,18 +82,17 @@ export function PdfEmbed({
         )}
         <div className="pdf-embed-actions">
           <button type="button" className="btn btn-sm" onClick={onAddPdf}>
-            <Upload size={14} aria-hidden /> Add the downloaded PDF
+            <Upload size={14} aria-hidden /> Add the PDF file
           </button>
           {status === 'error' && onRetry ? (
             <button type="button" className="btn btn-sm btn-ghost" onClick={onRetry}>
-              <RefreshCw size={14} aria-hidden /> Try the download again
+              <RefreshCw size={14} aria-hidden /> Try again
             </button>
           ) : null}
           <button type="button" className="btn btn-sm btn-ghost" onClick={onReadText}>
             <Download size={14} aria-hidden /> Read the text here
           </button>
         </div>
-        <p className="pdf-embed-foot">Adding the file brings the in-app viewer back, with figures, search, and highlights.</p>
       </div>
     </div>
   );

@@ -91,11 +91,6 @@ export function progressStamp(progress: SetProgress): number {
   return stamp;
 }
 
-/** Stamp a progress-only mutation (for example a faster matching time). */
-export function recordBestMatch(progress: SetProgress, bestMatchMs: number, updatedAt: number): SetProgress {
-  return { ...progress, bestMatchMs, updatedAt };
-}
-
 const MAX_REMOTE_MARKDOWN = 600_000;
 
 function tombstoneTime(meta: { updatedAt: number; deletedAt?: number }): number {

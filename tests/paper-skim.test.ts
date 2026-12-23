@@ -176,3 +176,21 @@ describe('buildPaperBrief', () => {
     expect(brief).toEqual({ verdict: '', asked: '', did: '', found: '', caveat: '' });
   });
 });
+
+describe('the short summary', () => {
+  const section = (title: string, text: string) => summarizeSection(title, text, { id: title });
+
+  it('leads with the authors’ own conclusion and drops the abstract’s labels', () => {
+    const brief = buildPaperBrief([
+      section('Abstract', '- **Background**: Resistance is usually caused by changes in rpoB.\n- **Results**: Mutations were found in 46 of 48 resistant isolates (95.8%).\n- **Conclusions**: Sequencing rpoB identifies most resistance, but some cases will be missed.'),
+      section('Introduction', 'Tuberculosis remains a leading cause of death. In this study, we asked how often resistant isolates lack a change in this region.'),
+      section('Methods', 'We collected 120 isolates from two hospitals. Each isolate came from a different patient.'),
+      section('Discussion', 'These results suggest that sequencing finds most resistance. This study has limitations. The sample was small and came from two hospitals in one city.'),
+    ]);
+    expect(brief.verdict).toBe('Sequencing rpoB identifies most resistance, but some cases will be missed.');
+    expect(brief.asked).toBe('In this study, we asked how often resistant isolates lack a change in this region.');
+    expect(brief.did).toMatch(/^We collected 120 isolates/);
+    expect(brief.found).not.toMatch(/^Results:/);
+    expect(brief.caveat).toBe('The sample was small and came from two hospitals in one city.');
+  });
+});

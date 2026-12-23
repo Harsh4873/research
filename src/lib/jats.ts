@@ -713,20 +713,17 @@ export function buildFrontMatter(meta: PaperMeta, extra: Record<string, string |
   return `---\n${lines.join('\n')}\n---`;
 }
 
-/** A citation line that reads well and produces no junk flashcards. */
+/** The line under the title: authors, journal and year, identifiers. */
 export function citationLine(meta: PaperMeta): string {
-  const bits: string[] = [];
-  // Deliberately unemphasised: bold here would become a fill-in-the-blank card.
-  if (meta.journal) bits.push(meta.journal);
-  if (meta.year) bits.push(`(${meta.year})`);
+  // Deliberately unemphasised: bold here would be read as a defined term.
+  const where = [meta.journal, meta.year].filter(Boolean).join(', ');
   const authors =
     meta.authors.length > 6 ? `${meta.authors.slice(0, 6).join(', ')}, et al.` : meta.authors.join(', ');
   const tail: string[] = [];
   if (meta.doi) tail.push(`DOI ${meta.doi}`);
   if (meta.pmid) tail.push(`PMID ${meta.pmid}`);
   if (meta.pmcid) tail.push(meta.pmcid);
-  const head = bits.join(' ');
-  return `> ${[head, authors, tail.join(' · ')].filter(Boolean).join(' · ')}`;
+  return `> ${[authors, where, tail.join(', ')].filter(Boolean).map((part) => part.replace(/\.$/, '')).join('. ')}`;
 }
 
 function abstractMarkdown(abstract: XmlElement | undefined): string[] {
@@ -820,6 +817,19 @@ function abbreviationSignature(words: string[]): string {
     .join('');
 }
 
+/** "Tuberculosis (TB)" and "rifampicin (RIF)": one long word whose own letters, in order, make the abbreviation. */
+function shortensWord(word: string, letters: string): boolean {
+  const from = word.toLowerCase();
+  if (!/^[a-z]{6,}$/.test(from) || letters.length > 4 || letters !== letters.toUpperCase()) return false;
+  let at = 0;
+  for (const letter of letters.toLowerCase()) {
+    const next = from.indexOf(letter, at);
+    if (next === -1 || (at === 0 && next !== 0)) return false;
+    at = next + 1;
+  }
+  return true;
+}
+
 /** Abbreviations defined in the text as "expansion (ABC)". */
 export function mineAbbreviations(text: string, limit = 25): string[] {
   const found = new Map<string, string>();
@@ -843,6 +853,8 @@ export function mineAbbreviations(text: string, limit = 25): string[] {
       if (expansion.length >= 4 && expansion.toLowerCase() !== abbr.toLowerCase()) found.set(abbr, expansion);
       break;
     }
+    const last = words[words.length - 1] ?? '';
+    if (!found.has(abbr) && shortensWord(last, letters)) found.set(abbr, last.toLowerCase());
   }
   return [...found.entries()].map(([abbr, expansion]) => `- **${abbr}**: ${expansion}`);
 }

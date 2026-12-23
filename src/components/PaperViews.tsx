@@ -1,24 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowUpRight,
-  Microscope,
   FileDown,
   Check,
   Copy,
-  Database,
   Download,
   ExternalLink,
-  FileSpreadsheet,
-  Hash,
-  Image,
-  Quote,
   Search,
-  Sigma,
-  Table2,
-  Target,
-  FlaskConical,
-  CircleCheck,
-  AlertTriangle,
   X,
 } from 'lucide-react';
 import type { ParsedDoc } from '../model';
@@ -126,7 +114,7 @@ export function DataView({
   if (empty) {
     return (
       <div className="mode-empty">
-        <p>This paper has no machine-readable tables, equations, figures, or supplementary files.</p>
+        <p>Couldn’t find any tables or figures in the text. They may still be in the PDF.</p>
       </div>
     );
   }
@@ -135,26 +123,26 @@ export function DataView({
     <div className="paper-pane fade-in">
       <nav className="pane-jump" aria-label="Jump to">
         {supplements.length > 0 && (
-          <button type="button" onClick={() => scrollToId('d-supp')}>{supplements.length} supplementary</button>
+          <button type="button" onClick={() => scrollToId('d-supp')}>{supplements.length} extra {supplements.length === 1 ? 'file' : 'files'}</button>
         )}
         {tables.length > 0 && (
-          <button type="button" onClick={() => scrollToId('d-tables')}>{tables.length} tables</button>
+          <button type="button" onClick={() => scrollToId('d-tables')}>{tables.length} {tables.length === 1 ? 'table' : 'tables'}</button>
         )}
         {figures.length > 0 && (
-          <button type="button" onClick={() => scrollToId('d-figures')}>{figures.length} figures</button>
+          <button type="button" onClick={() => scrollToId('d-figures')}>{figures.length} {figures.length === 1 ? 'figure' : 'figures'}</button>
         )}
         {equations.length > 0 && (
-          <button type="button" onClick={() => scrollToId('d-equations')}>{equations.length} equations</button>
+          <button type="button" onClick={() => scrollToId('d-equations')}>{equations.length} {equations.length === 1 ? 'equation' : 'equations'}</button>
         )}
         {availability.length > 0 && (
-          <button type="button" onClick={() => scrollToId('d-availability')}>availability</button>
+          <button type="button" onClick={() => scrollToId('d-availability')}>Where the data is</button>
         )}
       </nav>
 
       {supplements.length > 0 && (
         <section id="d-supp" className="pane-section">
           <h2 className="pane-title">
-            <FileSpreadsheet size={18} aria-hidden /> Supplementary files
+            Supplementary files
           </h2>
           <div className="supp-grid">
             {supplements.map((item, i) => (
@@ -180,7 +168,7 @@ export function DataView({
       {tables.length > 0 && (
         <section id="d-tables" className="pane-section">
           <h2 className="pane-title">
-            <Table2 size={18} aria-hidden /> Tables
+            Tables
           </h2>
           {tables.map((table, i) => (
             <figure key={i} className="data-figure">
@@ -195,12 +183,12 @@ export function DataView({
                 <DocTable block={table.block} />
               ) : (
                 <p className="figure-fallback-block">
-                  {table.note || 'This table is not in the machine-readable full text.'}
+                  {table.note || 'This table was only published as a picture.'}
                   {table.link ? (
                     <>
                       {' '}
                       <NewTabLink href={table.link}>
-                        Read it in the article <ExternalLink size={12} aria-hidden />
+                        See it in the article <ExternalLink size={12} aria-hidden />
                       </NewTabLink>
                     </>
                   ) : null}
@@ -210,7 +198,7 @@ export function DataView({
                 {table.block ? (
                   <>
                     <CopyButton
-                      label="Copy as TSV"
+                      label="Copy table"
                       text={[table.block.header, ...table.block.rows].map((row) => row.join('\t')).join('\n')}
                     />
                     <button
@@ -218,7 +206,7 @@ export function DataView({
                       className="btn btn-ghost btn-sm"
                       onClick={() => table.block && downloadText(tableToCsv(table.block.header, table.block.rows), `${safeFileName(table.label)}.csv`, 'text/csv')}
                     >
-                      <Download size={14} aria-hidden /> CSV
+                      <Download size={14} aria-hidden /> Download as CSV
                     </button>
                   </>
                 ) : null}
@@ -236,7 +224,7 @@ export function DataView({
       {figures.length > 0 && (
         <section id="d-figures" className="pane-section">
           <h2 className="pane-title">
-            <Image size={18} aria-hidden /> Figures
+            Figures
           </h2>
           <div className="figure-grid">
             {figures.map((figure, i) => (
@@ -245,7 +233,7 @@ export function DataView({
                 {figure.image ? <PaperImage src={figure.image} alt={figure.label} caption={`${figure.label}. ${figure.caption}`.trim()} /> : null}
                 <p className="figure-caption">
                   <Passage text={figure.caption || figure.label} onLocate={onLocate}>
-                    {figure.caption || 'No caption was published with this figure.'}
+                    {figure.caption || 'This figure has no caption.'}
                   </Passage>
                 </p>
                 <div className="figure-card-foot">
@@ -261,9 +249,9 @@ export function DataView({
           </div>
           {pmcid && figures.every((figure) => !figure.image) && (
             <p className="pane-note">
-              This article's artwork is not published with its machine-readable text.{' '}
+              The pictures aren’t included with this article’s text.{' '}
               <NewTabLink href={`https://www.ncbi.nlm.nih.gov/pmc/articles/${pmcid}/`}>
-                View the figures in the article <ExternalLink size={12} aria-hidden />
+                See them in the article <ExternalLink size={12} aria-hidden />
               </NewTabLink>
             </p>
           )}
@@ -273,7 +261,7 @@ export function DataView({
       {equations.length > 0 && (
         <section id="d-equations" className="pane-section">
           <h2 className="pane-title">
-            <Sigma size={18} aria-hidden /> Equations
+            Equations
           </h2>
           {equations.map((equation, i) => (
             <figure key={i} className="data-figure">
@@ -295,7 +283,7 @@ export function DataView({
       {availability.length > 0 && (
         <section id="d-availability" className="pane-section">
           <h2 className="pane-title">
-            <Database size={18} aria-hidden /> Data availability
+            Where the data is
           </h2>
           {availability.map((item, i) => (
             <div key={i} className="availability-card">
@@ -317,8 +305,14 @@ const CLAIM_FILTERS: Array<{ key: 'all' | ClaimItem['kind']; label: string }> = 
   { key: 'all', label: 'All' },
   { key: 'finding', label: 'Findings' },
   { key: 'conclusion', label: 'Conclusions' },
-  { key: 'quantified', label: 'Quantified' },
+  { key: 'quantified', label: 'With numbers' },
 ];
+
+const CLAIM_NAMES: Record<ClaimItem['kind'], string> = {
+  finding: 'Finding',
+  conclusion: 'Conclusion',
+  quantified: 'Has numbers',
+};
 
 function highlight(text: string, ranges: Array<[number, number]>) {
   if (ranges.length === 0) return text;
@@ -356,8 +350,8 @@ export function ClaimsView({
     return (
       <div className="mode-empty">
         <p>
-          No explicit claims were found. This paper may be a review or a resource description rather than a study
-          reporting findings. Try the Skim tab instead.
+          No findings stood out. That’s common for reviews and papers that describe a tool or a dataset. The Summary tab
+          covers each section instead.
         </p>
       </div>
     );
@@ -366,7 +360,7 @@ export function ClaimsView({
   return (
     <div className="paper-pane fade-in">
       <div className="mode-toolbar">
-        <div className="toolbar-group" role="group" aria-label="Claim type">
+        <div className="toolbar-group" role="group" aria-label="Kind of finding">
           {CLAIM_FILTERS.map((option) => {
             const count =
               option.key === 'all' ? views.claims.length : views.claims.filter((c) => c.kind === option.key).length;
@@ -399,7 +393,7 @@ export function ClaimsView({
                 </Passage>
               </p>
               <div className="claim-foot">
-                <span className={`claim-kind claim-kind-${claim.kind}`}>{claim.kind}</span>
+                <span className={`claim-kind claim-kind-${claim.kind}`}>{CLAIM_NAMES[claim.kind]}</span>
                 {onLocate ? (
                   <span className="claim-section">{claim.section}</span>
                 ) : (
@@ -457,7 +451,7 @@ export function FindView({
             className="input review-input"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder={mode === 'text' ? 'Find any word, phrase, or value…' : 'Filter the numbers…'}
+            placeholder={mode === 'text' ? 'Word or phrase' : 'Filter the numbers'}
             aria-label="Search this paper"
             spellCheck={false}
           />
@@ -474,7 +468,7 @@ export function FindView({
             aria-pressed={mode === 'text'}
             onClick={() => setMode('text')}
           >
-            Text
+            Words
           </button>
           <button
             type="button"
@@ -482,17 +476,15 @@ export function FindView({
             aria-pressed={mode === 'numbers'}
             onClick={() => setMode('numbers')}
           >
-            <Hash size={13} aria-hidden /> Numbers
+            Numbers
           </button>
         </div>
       </div>
 
       <p className="find-count">
-        {mode === 'text' && query.trim().length < 2
-          ? 'Type at least two characters.'
-          : `${total} ${mode === 'text' ? (total === 1 ? 'match' : 'matches') : total === 1 ? 'value' : 'values'}${
-              mode === 'text' ? ` in ${hits.length} ${hits.length === 1 ? 'block' : 'blocks'}` : ''
-            }`}
+        {mode === 'text'
+          ? query.trim().length < 2 ? '' : `${total} ${total === 1 ? 'match' : 'matches'}`
+          : `${total} ${total === 1 ? 'number' : 'numbers'} in this paper`}
       </p>
 
       {mode === 'text' ? (
@@ -552,10 +544,10 @@ const ROLE_LABEL: Record<SkimSection['role'], string> = {
 function briefText(brief: PaperBrief): string {
   return [
     brief.verdict,
-    brief.asked && `Asked: ${brief.asked}`,
-    brief.did && `Did: ${brief.did}`,
-    brief.found && `Found: ${brief.found}`,
-    brief.caveat && `Watch for: ${brief.caveat}`,
+    brief.asked && `Question: ${brief.asked}`,
+    brief.did && `Method: ${brief.did}`,
+    brief.found && `Result: ${brief.found}`,
+    brief.caveat && `Limits: ${brief.caveat}`,
   ]
     .filter(Boolean)
     .join('\n\n');
@@ -579,7 +571,6 @@ function SkimSectionCard({
         </span>
         <span className="skim-head-meta">
           {role && <span className={`skim-role skim-role-${section.role}`}>{role}</span>}
-          <span className="skim-words">{section.words} words</span>
         </span>
       </div>
       {section.gist && (
@@ -689,7 +680,7 @@ export function SkimReport({
 
   const saveSynthesis = () => {
     const markdown = synthesisMarkdown({
-      title: title || 'Paper synthesis',
+      title: title || 'Paper summary',
       citation,
       link,
       brief,
@@ -699,38 +690,38 @@ export function SkimReport({
       sections,
       figures: views.figures.map((figure) => ({ label: figure.label, caption: figure.caption, image: figure.image })),
     });
-    downloadText(markdown, `${safeFileName(title || 'paper')} synthesis.md`, 'text/markdown');
+    downloadText(markdown, `${safeFileName(title || 'paper')} summary.md`, 'text/markdown');
   };
 
   if (sections.length === 0 && briefIsEmpty(brief) && glanceIsEmpty(glance)) {
     return (
       <div className="mode-empty">
-        <p>This paper is too short to skim. Read it on the Notes tab.</p>
+        <p>There’s too little text here to summarize.</p>
       </div>
     );
   }
 
   return (
     <div className="skim-report">
-      <div className="skim-toolbar">
-        <button type="button" className="btn btn-sm btn-ghost" onClick={saveSynthesis} title="Save the brief, study design, claims, figures, and section summaries as one Markdown file">
-          <FileDown size={14} aria-hidden /> Download synthesis
-        </button>
-      </div>
       {!briefIsEmpty(brief) && (
         <section className="pane-section skim-brief">
           <div className="skim-brief-head">
             <h2 className="pane-title">
-              <Quote size={18} aria-hidden /> The paper in one pass
+              In short
             </h2>
-            <CopyButton label="Copy brief" text={briefText(brief)} />
+            <span className="skim-toolbar">
+              <CopyButton label="Copy" text={briefText(brief)} />
+              <button type="button" className="btn btn-sm btn-ghost" onClick={saveSynthesis}>
+                <FileDown size={14} aria-hidden /> Download summary
+              </button>
+            </span>
           </div>
           {brief.verdict && <p className="skim-verdict">{brief.verdict}</p>}
           <div className="skim-slots">
             {brief.asked && (
               <div className="skim-slot">
                 <div className="skim-slot-label">
-                  <Target size={14} aria-hidden /> Asked
+                  Question
                 </div>
                 <p>
                   <Passage text={brief.asked} onLocate={onLocate}>
@@ -742,7 +733,7 @@ export function SkimReport({
             {brief.did && (
               <div className="skim-slot">
                 <div className="skim-slot-label">
-                  <FlaskConical size={14} aria-hidden /> Did
+                  Method
                 </div>
                 <p>
                   <Passage text={brief.did} onLocate={onLocate}>
@@ -754,7 +745,7 @@ export function SkimReport({
             {brief.found && (
               <div className="skim-slot">
                 <div className="skim-slot-label">
-                  <CircleCheck size={14} aria-hidden /> Found
+                  Result
                 </div>
                 <p>
                   <Passage text={brief.found} onLocate={onLocate}>
@@ -766,7 +757,7 @@ export function SkimReport({
             {brief.caveat && (
               <div className="skim-slot">
                 <div className="skim-slot-label">
-                  <AlertTriangle size={14} aria-hidden /> Watch for
+                  Limits
                 </div>
                 <p>
                   <Passage text={brief.caveat} onLocate={onLocate}>
@@ -782,7 +773,7 @@ export function SkimReport({
       {!glanceIsEmpty(glance) && (
         <section className="pane-section skim-glance">
           <h2 className="pane-title">
-            <Microscope size={18} aria-hidden /> Study at a glance
+            The study
           </h2>
           <dl className="glance-grid">
             {GLANCE_ROWS.filter((row) => glance[row.key].length > 0).map((row) => (
@@ -796,14 +787,14 @@ export function SkimReport({
               </div>
             ))}
           </dl>
-          <p className="pane-note">Read from the paper's own words. {onLocate ? 'Tap a label to see the sentence it came from.' : 'Hover a label to see the sentence it came from.'}</p>
+          {onLocate && <p className="pane-note">Press one to see where the paper says it.</p>}
         </section>
       )}
 
       {keyFigures.length > 0 && (
         <section className="pane-section">
           <h2 className="pane-title">
-            <Image size={18} aria-hidden /> Figures
+            Figures
           </h2>
           <div className="figure-strip">
             {keyFigures.map((figure) => (
@@ -827,7 +818,7 @@ export function SkimReport({
 
       {topClaims.length > 0 && (
         <section className="pane-section">
-          <h2 className="pane-title">Headline claims</h2>
+          <h2 className="pane-title">Main findings</h2>
           <ul className="skim-claims">
             {topClaims.map((claim, i) => (
               <li key={i}>

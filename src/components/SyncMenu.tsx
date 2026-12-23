@@ -49,7 +49,7 @@ export function SyncMenu({ status, onEnable, onSignOut, onSwitchAccount }: SyncM
 
   if (status.state === 'off') {
     return (
-      <button ref={buttonRef} type="button" className="btn btn-ghost btn-sm" onClick={onEnable} title="Sign in to sync sets between devices">
+      <button ref={buttonRef} type="button" className="btn btn-ghost btn-sm" onClick={onEnable} title="Sync between devices is only set up for the site owner">
         <CloudOff size={16} aria-hidden /> Sync
       </button>
     );
@@ -92,7 +92,7 @@ export function SyncMenu({ status, onEnable, onSignOut, onSwitchAccount }: SyncM
           {status.email && <div className="sync-email">{status.email}</div>}
           {status.state === 'error' && status.error && <p id={detailId} className="sync-error">{status.error}</p>}
           {status.state !== 'error' && (
-            <p id={detailId} className="sync-note">Sets and progress sync to your private Firebase account across devices.</p>
+            <p id={detailId} className="sync-note">Your papers and notes are on every device where you sign in.</p>
           )}
           <div className="sync-pop-actions">
             {status.wrongAccount && (

@@ -3,27 +3,24 @@ import {
   createSet,
   defaultData,
   deleteSet,
-  exportSetJson,
+  exportLibraryJson,
   getProgress,
   hasAccountData,
   libraryUnreadable,
   loadAccountData,
   loadData,
   loadOrAdoptOwnerVaultData,
-  masteryPercent,
   memoryStorage,
   nextDataTimestamp,
-  parseSetExport,
-  recordAnswer,
   readActiveAccountId,
+  readLibraryBackup,
   saveAccountData,
   saveData,
-  toggleStar,
   upsertSet,
-  weakCardIds,
   withProgress,
   writeActiveAccountId,
 } from '../src/lib/store';
+import { recordAnswer } from './progress-steps';
 
 describe('persistence round-trip', () => {
   it('starts a fresh signed-out browser with an empty private workspace', () => {
@@ -200,44 +197,8 @@ describe('logical mutation clock', () => {
   });
 });
 
-describe('mastery ladder', () => {
-  it('climbs on correct answers and drops to learning on wrong ones', () => {
-    let progress = getProgress(defaultData(), 'set');
-    progress = recordAnswer(progress, 'c', true, 1); // unseen -> 2
-    expect(progress.cards.c.box).toBe(2);
-    progress = recordAnswer(progress, 'c', true, 2); // -> 3
-    expect(progress.cards.c.box).toBe(3);
-    progress = recordAnswer(progress, 'c', true, 3); // stays 3
-    expect(progress.cards.c.box).toBe(3);
-    progress = recordAnswer(progress, 'c', false, 4); // -> 1
-    expect(progress.cards.c.box).toBe(1);
-    expect(progress.cards.c.correct).toBe(3);
-    expect(progress.cards.c.wrong).toBe(1);
-  });
-
-  it('computes mastery percent and weak cards', () => {
-    let progress = getProgress(defaultData(), 'set');
-    progress = recordAnswer(progress, 'a', true, 1);
-    progress = recordAnswer(progress, 'a', true, 2); // a mastered (3)
-    progress = recordAnswer(progress, 'b', false, 3); // b learning (1)
-    expect(masteryPercent(progress, ['a', 'b'])).toBe(Math.round((4 / 6) * 100));
-    expect([...weakCardIds(progress, ['a', 'b', 'c'])]).toEqual(['b', 'c']);
-    expect(masteryPercent(progress, [])).toBe(0);
-  });
-
-  it('toggles stars without touching answer stats, stamping last-touched', () => {
-    let progress = getProgress(defaultData(), 'set');
-    progress = toggleStar(progress, 'x', 7);
-    expect(progress.cards.x.starred).toBe(true);
-    expect(progress.cards.x.seen).toBe(0);
-    expect(progress.cards.x.last).toBe(7);
-    progress = toggleStar(progress, 'x', 8);
-    expect(progress.cards.x.starred).toBe(false);
-  });
-});
-
 describe('set management and export', () => {
-  it('upserts, deletes, and round-trips exports', () => {
+  it('upserts, deletes, and brings papers back from a backup', () => {
     let data = defaultData();
     const set = createSet('Chem', '# Chem', 5);
     data = upsertSet(data, set);
@@ -245,17 +206,21 @@ describe('set management and export', () => {
     expect(data.sets).toHaveLength(1);
     expect(data.sets[0].title).toBe('Chemistry');
 
-    const json = exportSetJson(data.sets[0]);
-    const imported = parseSetExport(json);
-    expect(imported.title).toBe('Chemistry');
-    expect(imported.markdown).toBe('# Chem');
-    expect(() => parseSetExport('{"format":"other"}')).toThrow();
+    const restored = readLibraryBackup(exportLibraryJson(data.sets, 1_700_000_000_000));
+    expect(restored).toEqual([{ title: 'Chemistry', markdown: '# Chem' }]);
 
     data = withProgress(data, set.id, recordAnswer(getProgress(data, set.id), 'c', true, 6));
     data = deleteSet(data, set.id, 7);
     expect(data.sets).toHaveLength(0);
     expect(data.progress[set.id]).toBeUndefined();
     expect(data.tombstones[set.id]).toBe(7);
+  });
+
+  it('reads single papers saved by earlier versions and refuses other files', () => {
+    const single = JSON.stringify({ format: 'recall-set', version: 1, title: 'Old paper', markdown: '# Old' });
+    expect(readLibraryBackup(single)).toEqual([{ title: 'Old paper', markdown: '# Old' }]);
+    expect(() => readLibraryBackup('{"format":"other"}')).toThrow(/isn’t a Paper reader backup/);
+    expect(() => readLibraryBackup('not json')).toThrow(/isn’t a Paper reader backup/);
   });
 
   it('generates distinct ids for different content and times', () => {

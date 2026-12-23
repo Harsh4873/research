@@ -1,11 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  BookOpen,
   Check,
-  Clock,
   Copy,
-  Hash,
-  Layers,
   Mic,
   MicOff,
   Pause,
@@ -19,25 +15,29 @@ import { normalizeKey } from '../lib/extract';
 import { useSpeechInput } from '../lib/speech';
 import { speakableSegments, useReadAloud } from '../lib/readaloud';
 import { copyText } from '../lib/clipboard';
+import { listPaperNotes, splitPaperNotes } from '../lib/paper-set';
 import { scrollInPane } from '../lib/scroll';
 import { InlineRuns } from './Inline';
 import { DocTable } from './DocTable';
 
+const ABSTRACT_LABEL = /^(?:background|introduction|objectives?|aims?|purpose|(?:materials and )?methods?|design|setting|participants|interventions?|measurements?|results?|findings?|discussion|conclusions?|interpretation|significance|importance|funding)(?: and \w+)*$/i;
 const READING_RATES = [0.75, 1, 1.25, 1.5];
 
 interface NotesViewProps {
   material: StudyMaterial;
   markdown: string;
   onAddNote: (note: string) => void;
+  onRemoveNote: (index: number) => void;
 }
 
-export function NotesView({ material, markdown, onAddNote }: NotesViewProps) {
+export function NotesView({ material, markdown, onAddNote, onRemoveNote }: NotesViewProps) {
   const termKeys = useMemo(() => new Set(material.terms.map((t) => normalizeKey(t.term))), [material]);
-  const { stats, outline } = material;
+  const notes = useMemo(() => listPaperNotes(markdown), [markdown]);
+  // "Methods: …" in a structured abstract looks like a definition but isn't one.
+  const terms = material.terms.filter((term) => term.source !== 'table' && term.source !== 'section' && !ABSTRACT_LABEL.test(term.term.trim()));
 
   const segments = useMemo(() => speakableSegments(material.doc.blocks), [material]);
   const reader = useReadAloud(segments);
-  const activeHeading = useScrollSpy(outline.map((o) => o.id));
 
   // Follow along inside the notes column. The window itself does not scroll.
   useEffect(() => {
@@ -56,85 +56,63 @@ export function NotesView({ material, markdown, onAddNote }: NotesViewProps) {
   }, [reader.activeBlock, reader.status]);
 
   return (
-    <div className="notes-layout">
-      {outline.length > 1 && (
-        <nav className="outline" aria-label="Outline">
-          <div className="outline-label">On this page</div>
-          {outline.map((node) => (
-            <button
-              key={node.id}
-              type="button"
-              className={`outline-link ${activeHeading === node.id ? 'outline-link-active' : ''}`}
-              data-depth={node.depth}
-              onClick={() => {
-                const el = document.getElementById(`h-${node.id}`);
-                if (el) scrollInPane(el, 'start');
-              }}
-            >
-              {node.title}
-            </button>
+    <div className="notes-main">
+      <NoteComposer onAdd={onAddNote} />
+      {notes.length > 0 && (
+        <ul className="note-list" aria-label="Your notes">
+          {notes.map((note, index) => (
+            <li key={`${index}-${note.slice(0, 24)}`}>
+              <p>{note}</p>
+              <button type="button" className="link-btn" onClick={() => onRemoveNote(index)}>Remove</button>
+            </li>
           ))}
-        </nav>
+        </ul>
       )}
 
-      <div className="notes-main">
-        <NoteComposer onAdd={onAddNote} />
+      {terms.length > 0 && (
+        <section className="glossary" aria-label="Abbreviations and terms">
+          <h2 className="pane-title">Abbreviations and terms</h2>
+          <dl className="glossary-grid">
+            {terms.map((term) => (
+              <div key={term.id} className="glossary-item">
+                <dt className="glossary-term">{term.term}</dt>
+                <dd className="glossary-def">{term.definition}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
 
-        <div className="stat-chips">
-          <span className="meta-chip">
-            <Clock size={14} aria-hidden /> {stats.readingMinutes} min read
-          </span>
-          <span className="meta-chip">
-            <Hash size={14} aria-hidden /> {stats.words.toLocaleString()} words
-          </span>
-          <span className="meta-chip">
-            <BookOpen size={14} aria-hidden /> {stats.terms} terms
-          </span>
-          <span className="meta-chip">
-            <Layers size={14} aria-hidden /> {stats.clozes} blanks
-          </span>
-        </div>
-
-        <ReadingToolbar reader={reader} markdown={markdown} hasSegments={segments.length > 0} />
-
-        <article className={`article ${reader.status !== 'idle' ? 'is-reading' : ''}`}>
-          {material.doc.blocks.map((block, i) => (
-            <BlockView key={i} block={block} index={i} activeBlock={reader.activeBlock} termKeys={termKeys} />
-          ))}
-        </article>
-
-        {material.terms.length > 0 && (
-          <section className="glossary" aria-label="Key terms">
-            <h2 className="glossary-title">Key terms</h2>
-            <div className="glossary-grid">
-              {material.terms.map((term) => (
-                <div key={term.id} className="glossary-item">
-                  <div className="glossary-term">{term.term}</div>
-                  <div className="glossary-def">{term.definition}</div>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-      </div>
+      <section aria-label="Listen">
+        <h2 className="pane-title">Listen</h2>
+        <ReadingToolbar reader={reader} text={splitPaperNotes(markdown).content} hasSegments={segments.length > 0} />
+        <details className="notes-text" open={reader.status !== 'idle' || undefined}>
+          <summary>Show the text here</summary>
+          <article className={`article ${reader.status !== 'idle' ? 'is-reading' : ''}`}>
+            {material.doc.blocks.map((block, i) => (
+              <BlockView key={i} block={block} index={i} activeBlock={reader.activeBlock} termKeys={termKeys} />
+            ))}
+          </article>
+        </details>
+      </section>
     </div>
   );
 }
 
 function ReadingToolbar({
   reader,
-  markdown,
+  text,
   hasSegments,
 }: {
   reader: ReturnType<typeof useReadAloud>;
-  markdown: string;
+  text: string;
   hasSegments: boolean;
 }) {
   const [copyNote, setCopyNote] = useState<'copied' | 'failed' | null>(null);
   const active = reader.status !== 'idle';
 
   const copy = async () => {
-    const ok = await copyText(markdown);
+    const ok = await copyText(text.replace(/^---\n[\s\S]*?\n---\n+/, ''));
     setCopyNote(ok ? 'copied' : 'failed');
     window.setTimeout(() => setCopyNote(null), 2200);
   };
@@ -157,7 +135,7 @@ function ReadingToolbar({
           </button>
         ) : (
           <span className="reading-hint">
-            <Volume2 size={14} aria-hidden /> Read-aloud isn’t available in this browser.
+            This browser can’t read aloud.
           </span>
         )}
 
@@ -194,7 +172,7 @@ function ReadingToolbar({
           </>
         ) : (
           <>
-            <Copy size={15} aria-hidden /> Copy markdown
+            <Copy size={15} aria-hidden /> Copy the text
           </>
         )}
       </button>
@@ -206,41 +184,6 @@ function ReadingToolbar({
       )}
     </div>
   );
-}
-
-/** Highlight the outline entry for the heading nearest the top of the viewport. */
-function useScrollSpy(ids: string[]): string | null {
-  const [active, setActive] = useState<string | null>(null);
-  const key = ids.join('|');
-
-  useEffect(() => {
-    if (ids.length === 0 || typeof IntersectionObserver === 'undefined') return;
-    const visible = new Map<string, number>();
-    const rootEl = document.querySelector('.reader-body');
-    const root = rootEl instanceof HTMLElement ? rootEl : null;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          const id = entry.target.id.replace(/^h-/, '');
-          if (entry.isIntersecting) visible.set(id, entry.boundingClientRect.top);
-          else visible.delete(id);
-        }
-        if (visible.size > 0) {
-          const top = [...visible.entries()].sort((a, b) => a[1] - b[1])[0][0];
-          setActive(top);
-        }
-      },
-      { root, rootMargin: root ? '0px 0px -55% 0px' : '-72px 0px -70% 0px', threshold: 0 },
-    );
-    for (const id of ids) {
-      const el = document.getElementById(`h-${id}`);
-      if (el) observer.observe(el);
-    }
-    return () => observer.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
-
-  return active;
 }
 
 function NoteComposer({ onAdd }: { onAdd: (note: string) => void }) {
@@ -258,8 +201,7 @@ function NoteComposer({ onAdd }: { onAdd: (note: string) => void }) {
     <section className={`note-composer ${speech.listening ? 'is-listening' : ''}`} aria-label="Add a note">
       <div className="note-composer-heading">
         <div>
-          <strong>Add to these notes</strong>
-          <span>Type an idea, question, or summary—or dictate it.</span>
+          <h2 className="pane-title">Your notes</h2>
         </div>
         {speech.supported && (
           <button
@@ -279,12 +221,12 @@ function NoteComposer({ onAdd }: { onAdd: (note: string) => void }) {
         value={body}
         onChange={(event) => setBody(event.target.value)}
         readOnly={speech.listening}
-        placeholder="Capture a connection, question, or explanation…"
+        placeholder="Write a note about this paper"
         aria-label="New note"
       />
       <div className="note-composer-footer">
         <span className="speech-status" aria-live="polite">
-          {speech.listening ? <><i /> Listening…</> : speech.error ?? (speech.supported ? 'Voice stays in your browser. Nothing is stored here.' : 'Dictation is not supported in this browser.')}
+          {speech.listening ? <><i /> Listening…</> : speech.error ?? ''}
         </span>
         <button type="button" className="btn btn-primary btn-sm" disabled={!body.trim()} onClick={submit}>
           <Plus size={15} aria-hidden /> Add note

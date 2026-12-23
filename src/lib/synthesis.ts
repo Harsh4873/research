@@ -186,13 +186,13 @@ export function synthesisMarkdown(input: SynthesisInput): string {
 
   const { brief } = input;
   const slots: Array<[string, string]> = [
-    ['Asked', brief.asked],
-    ['Did', brief.did],
-    ['Found', brief.found],
-    ['Watch for', brief.caveat],
+    ['Question', brief.asked],
+    ['Method', brief.did],
+    ['Result', brief.found],
+    ['Limits', brief.caveat],
   ];
   if (brief.verdict || slots.some(([, value]) => value)) {
-    out.push('## The paper in one pass');
+    out.push('## In short');
     if (brief.verdict) out.push(`> ${brief.verdict}`);
     out.push(bullet(slots.filter(([, value]) => value).map(([label, value]) => `**${label}:** ${value}`)));
   }
@@ -205,7 +205,7 @@ export function synthesisMarkdown(input: SynthesisInput): string {
     ['Statistics', input.glance.stats],
   ];
   if (glanceRows.some(([, items]) => items.length > 0)) {
-    out.push('## Study at a glance');
+    out.push('## The study');
     out.push(
       bullet(
         glanceRows
@@ -216,13 +216,13 @@ export function synthesisMarkdown(input: SynthesisInput): string {
   }
 
   if (input.claims.length > 0) {
-    out.push('## Headline claims');
+    out.push('## Main findings');
     out.push(bullet(input.claims));
   }
 
   if (input.numbers.length > 0) {
     out.push('## Key numbers');
-    out.push(bullet(input.numbers.map((item) => `**${item.value}** — ${item.text}`)));
+    out.push(bullet(input.numbers.map((item) => `**${item.value}**: ${item.text}`)));
   }
 
   if (input.figures.length > 0) {

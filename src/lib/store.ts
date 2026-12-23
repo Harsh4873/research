@@ -1,5 +1,4 @@
 import type { AppData, CardProgress, SetProgress, StudySet, Theme } from '../model';
-import { emptyCardProgress } from '../model';
 import { hashId } from './extract';
 
 const KEY = 'recall.data.v1';
@@ -276,60 +275,39 @@ export function withProgress(data: AppData, setId: string, progress: SetProgress
   return { ...data, progress: { ...data.progress, [setId]: progress } };
 }
 
-/**
- * Mastery ladder update: a correct answer climbs one box (unseen jumps to
- * "almost"), a wrong answer drops back to "learning".
- */
-export function recordAnswer(progress: SetProgress, cardId: string, correct: boolean, now: number): SetProgress {
-  const card = progress.cards[cardId] ?? emptyCardProgress();
-  const box = correct ? (Math.min(3, Math.max(1, card.box) + 1) as CardProgress['box']) : 1;
-  return {
-    ...progress,
-    cards: {
-      ...progress.cards,
-      [cardId]: {
-        ...card,
-        box,
-        seen: card.seen + 1,
-        correct: card.correct + (correct ? 1 : 0),
-        wrong: card.wrong + (correct ? 0 : 1),
-        last: now,
-      },
-    },
-  };
-}
+const BACKUP_FORMAT = 'paper-reader-library';
+/** One paper saved on its own by earlier versions. */
+const SINGLE_FORMAT = 'recall-set';
 
-export function toggleStar(progress: SetProgress, cardId: string, now: number): SetProgress {
-  const card = progress.cards[cardId] ?? emptyCardProgress();
-  return { ...progress, cards: { ...progress.cards, [cardId]: { ...card, starred: !card.starred, last: now } } };
-}
-
-/** Average mastery of the given cards, 0–100. */
-export function masteryPercent(progress: SetProgress, cardIds: string[]): number {
-  if (cardIds.length === 0) return 0;
-  let total = 0;
-  for (const id of cardIds) total += progress.cards[id]?.box ?? 0;
-  return Math.round((total / (cardIds.length * 3)) * 100);
-}
-
-export function weakCardIds(progress: SetProgress, cardIds: string[]): Set<string> {
-  return new Set(cardIds.filter((id) => (progress.cards[id]?.box ?? 0) < 3));
-}
-
-const EXPORT_FORMAT = 'recall-set';
-
-export function exportSetJson(set: StudySet): string {
+/** Every paper's text and notes. PDF files are too large to include. */
+export function exportLibraryJson(papers: StudySet[], now: number): string {
   return JSON.stringify(
-    { format: EXPORT_FORMAT, version: 1, title: set.title, markdown: set.markdown, exportedAt: set.updatedAt },
+    {
+      format: BACKUP_FORMAT,
+      version: 1,
+      savedAt: new Date(now).toISOString(),
+      papers: papers.map(({ title, markdown }) => ({ title, markdown })),
+    },
     null,
     2,
   );
 }
 
-export function parseSetExport(json: string): { title: string; markdown: string } {
-  const raw: unknown = JSON.parse(json);
-  if (typeof raw !== 'object' || raw === null) throw new Error('Not a flashcard set export.');
-  const r = raw as Record<string, unknown>;
-  if (r.format !== EXPORT_FORMAT || typeof r.markdown !== 'string') throw new Error('Not a flashcard set export.');
-  return { title: typeof r.title === 'string' ? r.title : 'Imported set', markdown: r.markdown };
+export function readLibraryBackup(json: string): Array<{ title: string; markdown: string }> {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(json);
+  } catch {
+    throw new Error('That file isn’t a Paper reader backup.');
+  }
+  const file = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+  const list = file.format === BACKUP_FORMAT && Array.isArray(file.papers)
+    ? file.papers
+    : file.format === SINGLE_FORMAT ? [file] : null;
+  if (list === null) throw new Error('That file isn’t a Paper reader backup.');
+  return list.flatMap((entry: unknown) => {
+    const paper = (typeof entry === 'object' && entry !== null ? entry : {}) as Record<string, unknown>;
+    if (typeof paper.markdown !== 'string' || paper.markdown.trim() === '') return [];
+    return [{ title: typeof paper.title === 'string' && paper.title.trim() ? paper.title : 'Untitled paper', markdown: paper.markdown }];
+  });
 }

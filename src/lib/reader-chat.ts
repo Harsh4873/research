@@ -111,19 +111,19 @@ async function tamuRequest(path: 'models' | 'chat/completions', apiKey: string, 
       signal: controller.signal,
     });
     if (!response.ok) {
-      if (response.status === 401) throw new Error('TAMU rejected the API key. Enter an active key from your TAMU account.');
-      if (response.status === 403) throw new Error('TAMU denied access. Check your API key and account permissions.');
-      if (response.status === 429) throw new Error('TAMU’s usage limit was reached. Try again later.');
-      throw new Error(`TAMU could not complete the request (HTTP ${response.status}).`);
+      if (response.status === 401) throw new Error('TAMU AI didn’t accept that key. Check it, or make a new one.');
+      if (response.status === 403) throw new Error('Your TAMU account can’t use this. Check your key and your account.');
+      if (response.status === 429) throw new Error('You’ve reached TAMU AI’s limit. Try again later.');
+      throw new Error(`TAMU AI couldn’t answer (error ${response.status}). Try again.`);
     }
     return await response.json();
   } catch (error) {
     signal.throwIfAborted();
-    if (controller.signal.aborted) throw new Error('TAMU took too long to respond. Try again.');
+    if (controller.signal.aborted) throw new Error('TAMU AI took too long. Try again.');
     if (error instanceof TypeError) {
-      throw new Error('Your browser could not read TAMU’s response. Check your network and API key. TAMU may be blocking browser access.');
+      throw new Error('Couldn’t reach TAMU AI. Check your connection and your key.');
     }
-    if (error instanceof SyntaxError) throw new Error('TAMU returned an unreadable response. Try again.');
+    if (error instanceof SyntaxError) throw new Error('TAMU AI sent something unreadable. Try again.');
     throw error;
   } finally {
     clearTimeout(timeout);
@@ -135,7 +135,7 @@ export async function connectReader(key: string, signal: AbortSignal): Promise<R
   const apiKey = key.trim();
   if (!apiKey || /\s/.test(apiKey)) throw new Error('Enter your TAMU API key without spaces.');
   const result = await tamuRequest('models', apiKey, signal);
-  if (!Array.isArray(result?.data)) throw new Error('TAMU returned an unreadable model list.');
+  if (!Array.isArray(result?.data)) throw new Error('TAMU AI sent something unreadable. Try again.');
   const models = new Set<string>();
   for (const entry of result.data) {
     const id = entry?.id;

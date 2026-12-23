@@ -1,5 +1,4 @@
 import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { KeyRound } from 'lucide-react';
 import type { ReaderCredentialStore } from '../lib/reader-credential-store';
 import { connectReader, type ReaderConnection } from '../lib/reader-chat';
 import { NewTabLink } from './Inline';
@@ -117,7 +116,7 @@ export function ReaderConnectionProvider({ children, account = null }: { childre
         update(task, { connection, saved: false });
       }
     } catch (error) {
-      update(task, { error: error instanceof Error ? error.message : 'Could not connect to TAMU.' });
+      update(task, { error: error instanceof Error ? error.message : 'Couldn’t connect to TAMU AI.' });
     } finally {
       update(task, { busy: false });
     }
@@ -170,36 +169,38 @@ function KeySettings() {
   };
 
   return (
-    <div className="guide-key-form">
+    <details className="guide-connection" open={!!error || undefined}>
+      <summary>{connection ? 'TAMU AI is connected' : 'Texas A&M students and staff: use TAMU AI here'}</summary>
       {connection ? (
-        <details className="guide-connection">
-          <summary><KeyRound size={15} aria-hidden /> TAMU AI · {saved ? 'Key saved' : 'Connected'}</summary>
-          <div className="guide-setup">
-            <label>Model
-              <select className="input" value={connection.model} onChange={event => selectModel(event.target.value)}>
-                {connection.models.map(model => <option key={model}>{model}</option>)}
-              </select>
-            </label>
-            <p className="guide-hint">{saved ? 'Key saved to your Google account.' : 'Key connected for this tab.'}</p>
-          </div>
-        </details>
+        <div className="guide-setup">
+          <label>Model
+            <select className="input" value={connection.model} onChange={event => selectModel(event.target.value)}>
+              {connection.models.map(model => <option key={model}>{model}</option>)}
+            </select>
+          </label>
+          <p className="guide-hint">{saved ? 'Your key is saved to your Google account.' : 'Your key is kept until you close this tab.'}</p>
+        </div>
       ) : (
         <form className="guide-key-form" onSubmit={submit} autoComplete="off">
           <label htmlFor="tamu-api-key">TAMU API key</label>
           <div className="guide-key-row">
-            <input id="tamu-api-key" type="password" className="input" value={keyInput} placeholder="Paste your key"
+            <input id="tamu-api-key" type="password" className="input" value={keyInput}
               autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={4096}
               onChange={event => setKeyInput(event.target.value)} />
-            <button className="btn btn-sm" type="submit" disabled={busy || !keyInput.trim()}>{account ? 'Connect & save' : 'Connect'}</button>
+            <button className="btn btn-sm" type="submit" disabled={busy || !keyInput.trim()}>{account ? 'Connect and save' : 'Connect'}</button>
           </div>
-          <p className="guide-hint">{account ? 'Save to your signed-in Google account for use on your other devices.' : 'Use it in this tab, or turn on Google Sync to remember it.'} <NewTabLink href="https://docs.tamus.ai/docs/prod/api-tool/create-and-test-api-key/">Get a TAMU key</NewTabLink></p>
+          <p className="guide-hint">
+            Explains, translates and answers questions without leaving this page. The passages you use go to TAMU AI.{' '}
+            {account ? 'Your key is saved to your Google account.' : 'Your key is kept until you close this tab.'}{' '}
+            <NewTabLink href="https://docs.tamus.ai/docs/prod/api-tool/create-and-test-api-key/">How to get a key</NewTabLink>
+          </p>
         </form>
       )}
-      {busy && <p className="guide-hint" role="status">Updating TAMU connection…</p>}
-      {error && <p className="guide-error" role="alert">{error}{canRetry && <> <button type="button" className="link-btn" onClick={() => void retry()} disabled={busy}>Retry</button></>}</p>}
+      {busy && <p className="guide-hint" role="status">Connecting…</p>}
+      {error && <p className="guide-error" role="alert">{error}{canRetry && <> <button type="button" className="link-btn" onClick={() => void retry()} disabled={busy}>Try again</button></>}</p>}
       {(connection || saved) && <button type="button" className="link-btn guide-disconnect" onClick={() => void disconnect()} disabled={busy}>
-        {account ? 'Disconnect and remove saved key' : 'Disconnect'}
+        {account ? 'Disconnect and delete the saved key' : 'Disconnect'}
       </button>}
-    </div>
+    </details>
   );
 }

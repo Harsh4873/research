@@ -252,7 +252,7 @@ export async function pdfToMarkdown(file: File | ArrayBuffer, options: PdfImport
     const hasText = !!built.markdown.trim();
     const header = [
       buildFrontMatter(meta, {
-        source: options.sourceNote ?? `PDF import · ${doc.numPages} page${doc.numPages === 1 ? '' : 's'}`,
+        source: options.sourceNote ?? `PDF, ${doc.numPages} page${doc.numPages === 1 ? '' : 's'}`,
         textlayer: hasText ? undefined : skippedPages.length ? 'unreadable' : 'empty',
         pdfurl: options.pdfUrl,
       }),

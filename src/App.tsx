@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { GraduationCap, Monitor, Moon, Sun } from 'lucide-react';
+import { BookOpenText, Monitor, Moon, Sun } from 'lucide-react';
 import type { AppData, Mode, StudyMaterial, StudySet, SyncStatus, Theme } from './model';
 import { MODES } from './model';
 import type { CloudEngine, ReaderCredentialStore } from './lib/cloud';
@@ -7,8 +7,7 @@ import { ReaderConnectionProvider } from './components/TamuConnection';
 import { extractStudyMaterial } from './lib/extract';
 import {
   deleteSet,
-  exportSetJson,
-  getProgress,
+  exportLibraryJson,
   hasAccountData,
   libraryUnreadable,
   loadAccountData,
@@ -16,20 +15,17 @@ import {
   loadOrAdoptOwnerVaultData,
   nextDataTimestamp,
   readActiveAccountId,
-  recordAnswer,
+  readLibraryBackup,
   saveAccountData,
   saveData,
-  toggleStar,
   upsertSet,
-  withProgress,
   writeActiveAccountId,
 } from './lib/store';
-import { recordBestMatch } from './lib/sync-core';
 import { FigureLightbox } from './components/FigureLightbox';
-import { SetShell } from './components/SetShell';
+import { PaperReader } from './components/PaperReader';
 import { SyncMenu } from './components/SyncMenu';
 import { ReviewView, type BulkOutcome, type ImportStatus, type PaperDraft } from './components/ReviewView';
-import { appendPaperNote, applyPaperRefresh, createPaperSet, isPaperSet, paperFrontMatter, paperIdentity } from './lib/paper-set';
+import { appendPaperNote, applyPaperRefresh, createPaperSet, isPaperSet, paperFrontMatter, paperIdentity, plainTitle, removePaperNote } from './lib/paper-set';
 import { parsePaperId, describePaperId, type PaperId } from './lib/paper-id';
 import { deletePdf, getPdf, putPdf } from './lib/pdf-store';
 import { delay } from './lib/delay';
@@ -41,11 +37,11 @@ const BULK_LOOKUP_GAP_MS = 400;
 
 const SYNC_FLAG_KEY = 'recall.sync.on';
 const LIBRARY_SAVE_WARNING =
-  'Could not save the library in this browser. It is still open in this tab, but a reload may bring back an older copy.';
+  'This browser couldn’t save your papers. They’re still open in this tab, but may be gone after a reload.';
 const PDF_SAVE_WARNING =
-  'Could not store the PDF on this device. The paper text is still available.';
+  'This browser couldn’t keep the PDF. You can still read the text.';
 const LIBRARY_UNREADABLE_WARNING =
-  'The saved library in this browser could not be read, so it was left untouched. This tab will not write over it.';
+  'Your saved papers couldn’t be read, so they were left as they are. Anything you add in this tab won’t be saved.';
 
 function syncFlag(): boolean {
   try {
@@ -64,6 +60,40 @@ function setSyncFlag(on: boolean) {
   }
 }
 
+const LAST_TAB_KEY = 'paper-reader:tab';
+
+/** Papers open on the tab used last. The summary comes first for someone new. */
+function lastTab(): Mode {
+  try {
+    const saved = localStorage.getItem(LAST_TAB_KEY);
+    return (MODES as readonly string[]).includes(saved ?? '') ? (saved as Mode) : 'skim';
+  } catch {
+    return 'skim';
+  }
+}
+
+function rememberTab(mode: Mode) {
+  try {
+    localStorage.setItem(LAST_TAB_KEY, mode);
+  } catch {
+    /* storage blocked */
+  }
+}
+
+/** Other sites, such as Radar, link here with ?doi=, ?pmid= or ?url=. */
+function openLinkedPaper() {
+  const params = new URLSearchParams(window.location.search);
+  const paper = params.get('pmcid') ?? params.get('pmid') ?? params.get('doi') ?? params.get('url');
+  if (!paper) return;
+  window.history.replaceState(null, '', `${window.location.pathname}#/papers/open/${encodeURIComponent(paper)}`);
+}
+
+const THEME_NAMES: Record<Theme, string> = { auto: 'Same as your device', light: 'Light', dark: 'Dark' };
+
+function paperKey(title: string, markdown: string): string {
+  return paperIdentity({ title, ...paperFrontMatter(markdown) });
+}
+
 type Route =
   | { view: 'review'; open?: string }
   | { view: 'set'; setId: string; mode: Mode };
@@ -73,20 +103,21 @@ function parseHash(): Route {
   if (parts[0] === 'set' && parts[1]) {
     const mode = (MODES as readonly string[]).includes(parts[2])
       ? (parts[2] as Mode)
-      : 'explain';
+      : lastTab();
     return { view: 'set', setId: parts[1], mode };
   }
   // A related-paper link: import (or find) the paper, then open it.
   if (parts[0] === 'papers' && parts[1] === 'open' && parts[2]) {
     return { view: 'review', open: decodeURIComponent(parts[2]) };
   }
-  // Flashcards moved to harsh.bet/quizlet/; old hashes land on papers.
   return { view: 'review' };
 }
 
 function navigate(hash: string) {
   window.location.hash = hash;
 }
+
+openLinkedPaper();
 
 export default function App() {
   const baseTitle = useRef(typeof document === 'undefined' ? '' : document.title);
@@ -220,11 +251,6 @@ export default function App() {
 
   useEffect(() => {
     const onHash = () => {
-      const raw = window.location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
-      if (raw[0] === 'flashcards' || raw[0] === 'recall') {
-        navigate('/papers');
-        return;
-      }
       setRoute(parseHash());
     };
     window.addEventListener('hashchange', onHash);
@@ -285,9 +311,9 @@ export default function App() {
   const removeSet = (set: StudySet) => {
     const synced = syncFlag() || syncStatus.state !== 'off';
     const where = synced
-      ? 'This also removes it from synced devices.'
-      : 'Sync is off, so this only removes it from this browser.';
-    if (!window.confirm(`Remove “${set.title}” and its progress? ${where}`)) return;
+      ? 'It also goes from your other devices.'
+      : 'Your notes on it go too.';
+    if (!window.confirm(`Remove “${plainTitle(set.title)}”? ${where}`)) return;
     void deletePdf(set.id);
     setData((d) => deleteSet(d, set.id, nextDataTimestamp(d)));
     if (route.view === 'set' && route.setId === set.id) navigate('/papers');
@@ -395,7 +421,7 @@ export default function App() {
       void storePdf(created.id, draft.pdf);
     }
     setData((d) => upsertSet(d, created));
-    navigate(`/set/${created.id}/explain`);
+    navigate(`/set/${created.id}/${lastTab()}`);
   };
 
   /**
@@ -407,12 +433,12 @@ export default function App() {
   const refreshPaper = async (set: StudySet): Promise<string> => {
     const front = paperFrontMatter(set.markdown);
     const identifier = front.pmcid ?? front.pmid ?? front.doi;
-    if (!identifier) return 'This paper has no identifier to re-fetch it by.';
+    if (!identifier) return 'This paper has no DOI or PubMed number to look it up by.';
     const id = parsePaperId(identifier);
-    if (!id) return 'This paper has no identifier to re-fetch it by.';
+    if (!id) return 'This paper has no DOI or PubMed number to look it up by.';
 
     const token = pdfToken.current;
-    if (attachingToken.current === token) return 'A PDF is being attached. Try refreshing again when it opens.';
+    if (attachingToken.current === token) return 'The PDF is still opening. Try again in a moment.';
     const currentPaper = () => {
       const route = parseHash();
       return pdfToken.current === token && route.view === 'set' && route.setId === set.id &&
@@ -426,14 +452,14 @@ export default function App() {
       // attachment or navigation owns its reader session as soon as it starts.
       const newPdf = result.pdf && !(pdfSession.id === set.id && pdfSession.bytes) && !(await getPdf(set.id))
         ? result.pdf : null;
-      if (!currentPaper()) return 'The paper changed during refresh.';
+      if (!currentPaper()) return 'This paper changed while it was being checked. Try again.';
       if (newPdf) {
         pdfToken.current += 1;
         setPdfSession({ id: set.id, bytes: newPdf, status: 'ready' });
         void storePdf(set.id, newPdf);
       }
       if (wasAbstractOnly === false && !result.fullText) {
-        return 'The source only offered the abstract this time, so the saved copy was kept.';
+        return 'Only the abstract is available right now, so your copy stays as it is.';
       }
       // Merge inside the updater against the live copy, so notes written while
       // the request was in flight survive the refresh.
@@ -444,10 +470,10 @@ export default function App() {
         if (merged.trim() === current.markdown.trim()) return d;
         return upsertSet(d, { ...current, markdown: merged, updatedAt: nextDataTimestamp(d) });
       });
-      if (wasAbstractOnly && result.fullText) return `Full text found. ${result.openAccessNote}`;
-      return 'Re-fetched from the source.';
+      if (wasAbstractOnly && result.fullText) return 'Found the full text.';
+      return wasAbstractOnly ? 'The full text still isn’t free to read.' : 'You have the latest copy.';
     } catch (error) {
-      return (error as Error)?.message ?? 'That re-fetch failed.';
+      return (error as Error)?.message ?? 'That didn’t work. Try again.';
     }
   };
 
@@ -461,38 +487,38 @@ export default function App() {
     setNotice(`Added ${drafts.length} paper${drafts.length === 1 ? '' : 's'}.`);
   };
 
-  const exportSet = (set: StudySet) => {
-    const blob = new Blob([exportSetJson(set)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${set.title.replace(/[^\w\d-]+/g, '-').replace(/^-+|-+$/g, '') || 'research-paper'}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const downloadBackup = () => {
+    const papers = dataRef.current.sets.filter((set) => isPaperSet(set.id));
+    const url = URL.createObjectURL(new Blob([exportLibraryJson(papers, Date.now())], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `papers-${new Date().toLocaleDateString('en-CA')}.json`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
-  const answerFor = (setId: string) => (cardId: string, correct: boolean) => {
-    setData((d) => withProgress(
-      d,
-      setId,
-      recordAnswer(getProgress(d, setId), cardId, correct, nextDataTimestamp(d)),
-    ));
-  };
-
-  const starFor = (setId: string) => (cardId: string) => {
-    setData((d) => withProgress(
-      d,
-      setId,
-      toggleStar(getProgress(d, setId), cardId, nextDataTimestamp(d)),
-    ));
-  };
-
-  const bestTimeFor = (setId: string) => (ms: number) => {
-    setData((d) => withProgress(
-      d,
-      setId,
-      recordBestMatch(getProgress(d, setId), ms, nextDataTimestamp(d)),
-    ));
+  const restoreBackup = async (file: File) => {
+    try {
+      const papers = readLibraryBackup(await file.text());
+      const have = new Set(dataRef.current.sets.filter((set) => isPaperSet(set.id)).map((set) => paperKey(set.title, set.markdown)));
+      const added = papers.filter((paper) => {
+        const key = paperKey(paper.title, paper.markdown);
+        if (have.has(key)) return false;
+        have.add(key);
+        return true;
+      });
+      setData((d) => added.reduce(
+        (acc, paper) => upsertSet(acc, createPaperSet(paper.title, paper.markdown, nextDataTimestamp(acc))),
+        d,
+      ));
+      const skipped = papers.length - added.length;
+      setNotice([
+        `Added ${added.length} ${added.length === 1 ? 'paper' : 'papers'}.`,
+        skipped > 0 ? `${skipped} ${skipped === 1 ? 'was' : 'were'} already here.` : '',
+      ].filter(Boolean).join(' '));
+    } catch (error) {
+      setNotice((error as Error)?.message || 'That file could not be read.');
+    }
   };
 
   const saveMarkdown = (set: StudySet) => (markdown: string) => {
@@ -510,7 +536,6 @@ export default function App() {
       const markdown = appendPaperNote(current.markdown, note);
       return upsertSet(d, { ...current, markdown, updatedAt: nextDataTimestamp(d) });
     });
-    setNotice('Note added. Your study material has been refreshed.');
   };
 
   const cycleTheme = () => {
@@ -528,7 +553,7 @@ export default function App() {
     : undefined;
 
   useEffect(() => {
-    document.title = activeSet?.title ? `${activeSet.title} - Research` : baseTitle.current;
+    document.title = activeSet?.title ? `${plainTitle(activeSet.title)} - Paper reader` : baseTitle.current;
   }, [activeSet?.title]);
 
   useEffect(() => {
@@ -638,25 +663,27 @@ export default function App() {
         <div className="header-inner">
           <button type="button" className="brand" onClick={() => navigate('/papers')}>
             <span className="brand-badge">
-              <GraduationCap size={18} aria-hidden />
+              <BookOpenText size={18} aria-hidden />
             </span>
             Paper reader
           </button>
           <div className="header-actions">
-            <SyncMenu
-              status={syncStatus}
-              onEnable={() => void enableSync()}
-              onSignOut={() => void disableSync()}
-              onSwitchAccount={() => void switchSyncAccount()}
-            />
+            {syncStatus.state !== 'off' && (
+              <SyncMenu
+                status={syncStatus}
+                onEnable={() => void enableSync()}
+                onSignOut={() => void disableSync()}
+                onSwitchAccount={() => void switchSyncAccount()}
+              />
+            )}
             <button
               type="button"
               className="btn btn-ghost btn-sm"
               onClick={cycleTheme}
-              title={`Theme: ${data.theme}`}
-              aria-label={`Theme: ${data.theme}. Click to change.`}
+              title={`Theme: ${THEME_NAMES[data.theme].toLowerCase()}`}
+              aria-label={`Theme: ${THEME_NAMES[data.theme].toLowerCase()}. Change it.`}
             >
-              {themeIcon} {data.theme === 'auto' ? 'Auto' : data.theme === 'light' ? 'Light' : 'Dark'}
+              {themeIcon} Theme
             </button>
           </div>
         </div>
@@ -666,16 +693,16 @@ export default function App() {
         {libraryWarning && (
           <div className="notice notice-persist" role="alert">
             <span>{libraryWarning}</span>
-            <button type="button" className="link-btn" onClick={() => setLibraryWarning(null)} aria-label="Dismiss library warning">
-              Dismiss
+            <button type="button" className="link-btn" onClick={() => setLibraryWarning(null)}>
+              Close
             </button>
           </div>
         )}
         {pdfWarning && (
           <div className="notice notice-persist" role="alert">
             <span>{PDF_SAVE_WARNING}</span>
-            <button type="button" className="link-btn" onClick={() => setPdfWarning(false)} aria-label="Dismiss PDF save warning">
-              Dismiss
+            <button type="button" className="link-btn" onClick={() => setPdfWarning(false)}>
+              Close
             </button>
           </div>
         )}
@@ -685,22 +712,23 @@ export default function App() {
           </div>
         )}
         {route.view === 'set' && activeSet ? (
-          <SetShell
+          <PaperReader
             key={activeSet.id}
             set={activeSet}
             material={materialFor(activeSet)}
-            progress={getProgress(data, activeSet.id)}
             mode={route.mode}
-            onNavigate={(mode) => navigate(`/set/${activeSet.id}/${mode}`)}
+            onNavigate={(mode) => {
+              rememberTab(mode);
+              navigate(`/set/${activeSet.id}/${mode}`);
+            }}
             onBack={() => navigate('/papers')}
             backLabel="Papers"
-            onAnswer={answerFor(activeSet.id)}
-            onToggleStar={starFor(activeSet.id)}
-            onBestTime={bestTimeFor(activeSet.id)}
             onSaveMarkdown={saveMarkdown(activeSet)}
             onAddNote={appendNote(activeSet)}
+            onRemoveNote={(index) => {
+              if (window.confirm('Remove this note?')) saveMarkdown(activeSet)(removePaperNote(activeSet.markdown, index));
+            }}
             onDelete={() => removeSet(activeSet)}
-            onExport={() => exportSet(activeSet)}
             onRefresh={refreshPaper}
             pdfBytes={pdfBytes}
             pdfStatus={pdfStatus}
@@ -717,9 +745,10 @@ export default function App() {
             onReadReferenceFile={readReferenceFile}
             onSave={savePaper}
             onSaveMany={savePapers}
-            onOpen={(set) => navigate(`/set/${set.id}/explain`)}
+            onOpen={(set) => navigate(`/set/${set.id}/${lastTab()}`)}
             onDelete={removeSet}
-            onExport={exportSet}
+            onBackup={downloadBackup}
+            onRestore={(file) => void restoreBackup(file)}
             autoOpen={route.view === 'review' ? route.open : undefined}
             onAutoOpened={() => window.location.replace('#/papers')}
           />
@@ -727,9 +756,16 @@ export default function App() {
       </main>
 
       <footer className="app-footer">
-        Papers stay on this device. Turn on Sync only if you want them on your other devices.
-        {' '}
-        <a href={`${import.meta.env.BASE_URL}documentation/`}>Docs</a>
+        <p>Your papers and notes are saved in this browser.</p>
+        <p className="footer-links">
+          <a href={`${import.meta.env.BASE_URL}documentation/`}>Help</a>
+          <a href="https://harsh.bet/">Other apps</a>
+          {syncStatus.state === 'off' && (
+            <button type="button" className="footer-button" onClick={() => void enableSync()} title="Sync between devices is only set up for the site owner">
+              Owner sign-in
+            </button>
+          )}
+        </p>
       </footer>
       <FigureLightbox />
     </div>

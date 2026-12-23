@@ -102,7 +102,7 @@ export function PdfPane({ bytes, locate }: PdfPaneProps) {
   return (
     <div className="pdf-stack" ref={scrollerRef}>
       {locate && pageTexts && pageIndex < 0 && (
-        <p className="locate-miss" role="status">That line isn’t in the PDF text.</p>
+        <p className="locate-miss" role="status">Couldn’t find that line in the PDF.</p>
       )}
       {Array.from({ length: doc.numPages }, (_, index) => (
         <PdfPage
@@ -255,7 +255,7 @@ function PdfPage({ doc, pdfjs, pageNumber, width, locate, root }: {
         <div className="pdf-text-layer" ref={textRef} />
       </>}
       {error && <p className="pdf-page-error" role="status">{error}</p>}
-      {!error && textError && <p className="pdf-page-error" role="status">Text selection is unavailable on this page.</p>}
+      {!error && textError && <p className="pdf-page-error" role="status">You can’t select text on this page.</p>}
       <span className="pdf-page-num" aria-hidden="true">{pageNumber}</span>
     </div>
   );
