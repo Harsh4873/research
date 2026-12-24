@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { BookOpenText, Monitor, Moon, Sun } from 'lucide-react';
+import { Monitor, Moon, Sun } from 'lucide-react';
 import type { AppData, Mode, StudyMaterial, StudySet, SyncStatus, Theme } from './model';
 import { MODES } from './model';
 import type { CloudEngine, ReaderCredentialStore } from './lib/cloud';
@@ -662,9 +662,7 @@ export default function App() {
       <header className="app-header">
         <div className="header-inner">
           <button type="button" className="brand" onClick={() => navigate('/papers')}>
-            <span className="brand-badge">
-              <BookOpenText size={18} aria-hidden />
-            </span>
+            <img className="brand-badge" src={`${import.meta.env.BASE_URL}favicon.png`} alt="" width="30" height="30" />
             Paper reader
           </button>
           <div className="header-actions">

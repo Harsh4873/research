@@ -171,14 +171,9 @@ button {
 }
 
 .brand-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  display: block;
   width: 30px;
   height: 30px;
-  border-radius: 6px;
-  background: var(--accent);
-  color: var(--on-accent);
 }
 
 /* Sync and theme sit side by side, and wrap rather than push the page wide. */
