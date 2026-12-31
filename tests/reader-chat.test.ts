@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { questionContext, chatPassages, handoffPrompt, connectReader, requestAnswer } from '../src/lib/reader-chat';
+import { questionContext, chatPassages, handoffPrompt, connectReader, requestAnswer, selectPreferredModel } from '../src/lib/reader-chat';
 
 describe('source context for the reader assistant', () => {
   it('includes the selected text and matching evidence before sampling other sections', () => {
@@ -36,6 +36,17 @@ describe('direct personal TAMU connection', () => {
       method: 'GET', headers: { Authorization: 'Bearer ' + key }, credentials: 'omit',
       cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer', body: undefined,
     }));
+  });
+
+  it('prefers Opus 5.6, then 5.5, then the highest Opus version', () => {
+    expect(selectPreferredModel(['protected.Claude-Opus-5', 'protected.Claude-Opus-5.5', 'protected.Claude-Opus-5.6'])).toBe('protected.Claude-Opus-5.6');
+    expect(selectPreferredModel(['anthropic/claude-opus-5-5', 'anthropic/claude-opus-5-6'])).toBe('anthropic/claude-opus-5-6');
+    expect(selectPreferredModel(['claude-opus-5-6-20261221', 'claude-opus-5-6'])).toBe('claude-opus-5-6');
+    expect(selectPreferredModel(['protected.Claude-Opus-5', 'protected.Claude Opus 5.5'])).toBe('protected.Claude Opus 5.5');
+    expect(selectPreferredModel(['protected.Claude-Opus-5-20260901', 'claude-opus-5-5'])).toBe('claude-opus-5-5');
+    expect(selectPreferredModel(['protected.Claude Opus 4.8', 'protected.Claude-Opus-5'])).toBe('protected.Claude-Opus-5');
+    expect(selectPreferredModel(['corpus-chat', 'protected.Claude Opus 4.8'])).toBe('protected.Claude Opus 4.8');
+    expect(selectPreferredModel(['other-chat-model', 'gpt-5'])).toBe('other-chat-model');
   });
 
   it('uses a model from the account if Opus is unavailable', async () => {

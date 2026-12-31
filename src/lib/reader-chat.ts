@@ -131,6 +131,33 @@ async function tamuRequest(path: 'models' | 'chat/completions', apiKey: string, 
   }
 }
 
+/**
+ * Picks an Opus frontier model, preferring Opus 5.6, then 5.5, then the highest
+ * available Opus version, and otherwise preserving the account's first chat model.
+ */
+export function selectPreferredModel(available: string[]): string {
+  const rank = (id: string): [number, number, number, number] => {
+    const isOpus = /(?:^|[\s._/-])opus(?:$|[\s._/-]|\d)/i.test(id);
+    if (!isOpus) return [4, 0, 0, 0];
+    const match = /opus[\s._-]*(\d+)(?:[\s._-]+(\d{1,2}))?(?!\d)/i.exec(id);
+    const major = match ? Number(match[1]) : 0;
+    const minor = match?.[2] ? Number(match[2]) : 0;
+    const dated = /(?:^|[\s._-])20\d{6}(?:$|[\s._-])/.test(id) ? 1 : 0;
+    if (major === 5 && minor === 6) return [0, 5, 6, dated];
+    if (major === 5 && minor === 5) return [1, 5, 5, dated];
+    if (major >= 5) return [2, -major, -minor, dated];
+    return [3, -major, -minor, dated];
+  };
+  return available.reduce((best, id) => {
+    const a = rank(id);
+    const b = rank(best);
+    for (let i = 0; i < a.length; i++) {
+      if (a[i] !== b[i]) return a[i] < b[i] ? id : best;
+    }
+    return a[0] < 4 && id.length < best.length ? id : best;
+  }, available[0]);
+}
+
 export async function connectReader(key: string, signal: AbortSignal): Promise<ReaderConnection> {
   const apiKey = key.trim();
   if (!apiKey || /\s/.test(apiKey)) throw new Error('Enter your TAMU API key without spaces.');
@@ -143,8 +170,7 @@ export async function connectReader(key: string, signal: AbortSignal): Promise<R
   }
   const available = [...models];
   if (!available.length) throw new Error('TAMU returned no chat models for this account.');
-  const preferred = available.find(id => /opus[\s._-]*5(?:\b|_)/i.test(id)) ?? available.find(id => /opus/i.test(id)) ?? available[0];
-  return { apiKey, models: available, model: preferred };
+  return { apiKey, models: available, model: selectPreferredModel(available) };
 }
 
 export async function requestAnswer(connection: ReaderConnection, mode: GuideMode, passages: ChatPassage[], question: string, signal: AbortSignal): Promise<string> {
