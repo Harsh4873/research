@@ -135,9 +135,30 @@ function readLink(src: string, from: number): { text: string; href: string; next
   return { text, href, next: close + 1 };
 }
 
+function splitUnescapedPipes(line: string): string[] {
+  const cells: string[] = [];
+  let current = '';
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (ch === '\\' && i + 1 < line.length) {
+      current += ch + line[i + 1];
+      i += 1;
+      continue;
+    }
+    if (ch === '|') {
+      cells.push(current);
+      current = '';
+      continue;
+    }
+    current += ch;
+  }
+  cells.push(current);
+  return cells;
+}
+
 function splitTableRow(line: string): string[] {
-  const trimmed = line.trim().replace(/^\|/, '').replace(/\|$/, '');
-  return trimmed.split('|').map((cell) => plainText(parseInlines(cell.trim())));
+  const trimmed = line.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '');
+  return splitUnescapedPipes(trimmed).map((cell) => plainText(parseInlines(cell.trim())));
 }
 
 function stripTaskMarker(text: string): string {
@@ -261,7 +282,7 @@ function parseBlocks(lines: string[], slugger: Slugger): Block[] {
       while (j < lines.length && lines[j].includes('|') && lines[j].trim()) {
         const row = splitTableRow(lines[j]);
         while (row.length < header.length) row.push('');
-        rows.push(row.slice(0, Math.max(header.length, 2)));
+        rows.push(row.slice(0, header.length));
         j += 1;
       }
       blocks.push({ type: 'table', header, rows });

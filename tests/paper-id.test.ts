@@ -121,6 +121,8 @@ describe('reader input', () => {
     expect(parsePaperInput('37')).toEqual({ kind: 'id', id: { kind: 'pmid', value: '37' } });
     const arxiv = parsePaperInput('https://arxiv.org/abs/2302.13971');
     expect(arxiv.kind === 'link' && arxiv.url.href).toBe('https://arxiv.org/pdf/2302.13971');
+    const wwwArxiv = parsePaperInput('https://www.arxiv.org/abs/2302.13971');
+    expect(wwwArxiv.kind === 'link' && wwwArxiv.url.href).toBe('https://www.arxiv.org/pdf/2302.13971');
   });
 
   it('keeps lists separate from URLs and rejects credentials in a paper URL', () => {

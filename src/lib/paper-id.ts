@@ -119,7 +119,7 @@ export function parsePaperInput(input: string): PaperInput {
       if (url.username || url.password) return { kind: 'invalid' };
       url.hash = '';
       const path = decodeURIComponent(url.pathname);
-      if (url.hostname === 'arxiv.org' && /^\/abs\//.test(path)) {
+      if (/^(?:www\.)?arxiv\.org$/i.test(url.hostname) && /^\/abs\//.test(path)) {
         url.pathname = path.replace(/^\/abs\//, '/pdf/');
         return { kind: 'link', url };
       }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bibKey, splitAuthor, toApa, toBibtex, toRis } from '../src/lib/cite';
+import { bibKey, exportBibtex, exportRis, splitAuthor, toApa, toBibtex, toRis, uniqueBibKeys } from '../src/lib/cite';
 
 const genbank = {
   title: 'GenBank',
@@ -14,6 +14,8 @@ const genbank = {
 describe('splitAuthor', () => {
   it('reads PubMed and full-name styles', () => {
     expect(splitAuthor('Benson DA')).toEqual({ family: 'Benson', initials: 'D. A.', given: 'D. A.' });
+    expect(splitAuthor('Smith J.')).toEqual({ family: 'Smith', initials: 'J.', given: 'J.' });
+    expect(splitAuthor('Benson D.A.')).toEqual({ family: 'Benson', initials: 'D. A.', given: 'D. A.' });
     expect(splitAuthor('Dennis A. Benson')).toMatchObject({ family: 'Benson', initials: 'D. A.' });
   });
 });
@@ -51,5 +53,39 @@ describe('citations', () => {
 
   it('copes with missing fields', () => {
     expect(toApa({ title: 'Untitled draft' })).toBe('(n.d.). Untitled draft.');
+  });
+
+  it('strips doi.org prefixes and escapes BibTeX special characters', () => {
+    const prefixed = {
+      ...genbank,
+      doi: 'https://dx.doi.org/10.1093/nar/gks1195',
+      journal: 'Nucleic Acids Research.',
+      title: 'Strain _E. coli_ path\\a ~10^3',
+    };
+    expect(toApa(prefixed)).toContain('Nucleic Acids Research. https://doi.org/10.1093/nar/gks1195');
+    expect(toApa(prefixed)).not.toContain('Research..');
+    expect(toRis(prefixed)).toContain('DO  - 10.1093/nar/gks1195');
+    expect(toRis(prefixed)).toContain('JO  - Nucleic Acids Research\r\n');
+    const bib = toBibtex(prefixed);
+    expect(bib).toContain('doi = {10.1093/nar/gks1195}');
+    expect(bib).toContain('\\textit{E. coli}');
+    expect(bib).toContain('path\\textbackslash{}a');
+    expect(bib).toContain('\\textasciitilde{}10\\textasciicircum{}3');
+  });
+
+  it('exports collision-free BibTeX and combined RIS lists', () => {
+    const a = { title: 'GenBank notes', authors: 'Benson DA', year: '2013', doi: '10.1/a' };
+    const b = { title: 'GenBank update', authors: 'Benson DA', year: '2013', doi: '10.1/b' };
+    const c = { title: 'GenBanka report', authors: 'Benson DA', year: '2013', doi: '10.1/c' };
+    const keys = uniqueBibKeys([a, b, c]);
+    expect(new Set(keys).size).toBe(3);
+    expect(keys[0]).toBe('benson2013genbank');
+    const bibFile = exportBibtex([a, b, c]);
+    expect(bibFile).toContain(`@article{${keys[0]},`);
+    expect(bibFile).toContain(`@article{${keys[1]},`);
+    expect(bibFile).toContain(`@article{${keys[2]},`);
+    const risFile = exportRis([a, b]);
+    expect(risFile.match(/TY  - JOUR/g)).toHaveLength(2);
+    expect(risFile.match(/ER  - /g)).toHaveLength(2);
   });
 });

@@ -97,14 +97,16 @@ export function buildLines(page: PdfPage): PdfLine[] {
     let currentRight = ordered[0].x;
     ordered.forEach((sp, index) => {
       if (index > 0 && sp.x - currentRight > cellGap) {
-        cells.push(current.replace(/\s+/g, ' ').trim());
+        const piece = current.replace(/\s+/g, ' ').trim();
+        if (piece) cells.push(piece);
         current = '';
       }
       if (!current) cellStops[cells.length] = sp.x;
       current += current && sp.x - currentRight > size * 0.28 ? ` ${sp.text}` : sp.text;
       currentRight = sp.x + sp.width;
     });
-    if (current.trim()) cells.push(current.replace(/\s+/g, ' ').trim());
+    const lastCell = current.replace(/\s+/g, ' ').trim();
+    if (lastCell) cells.push(lastCell);
 
     return {
       text: text.replace(/\s+/g, ' ').trim(),
@@ -116,7 +118,7 @@ export function buildLines(page: PdfPage): PdfLine[] {
       page: page.page,
       gaps,
       stops,
-      cells: cells.filter(Boolean),
+      cells,
       cellStops: cellStops.slice(0, cells.length),
     };
   });
@@ -130,8 +132,10 @@ export function orderColumns(lines: PdfLine[], pageWidth: number): PdfLine[] {
   if (lines.length < 8) return lines;
   const mid = pageWidth / 2;
   const left = lines.filter((line) => line.right < mid + pageWidth * 0.04);
-  const right = lines.filter((line) => line.x > mid - pageWidth * 0.04);
-  const spanning = lines.filter((line) => !left.includes(line) && !right.includes(line));
+  const leftSet = new Set(left);
+  const right = lines.filter((line) => !leftSet.has(line) && line.x > mid - pageWidth * 0.04);
+  const rightSet = new Set(right);
+  const spanning = lines.filter((line) => !leftSet.has(line) && !rightSet.has(line));
 
   // Require both columns to carry real content before splitting.
   if (left.length < 4 || right.length < 4) return lines;

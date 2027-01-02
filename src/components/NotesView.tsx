@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Copy,
+  FileDown,
   Mic,
   MicOff,
   Pause,
@@ -15,10 +16,12 @@ import { normalizeKey } from '../lib/extract';
 import { useSpeechInput } from '../lib/speech';
 import { speakableSegments, useReadAloud } from '../lib/readaloud';
 import { copyText } from '../lib/clipboard';
-import { listPaperNotes, splitPaperNotes } from '../lib/paper-set';
+import { extractNoteQuote, listPaperNotes, plainTitle, splitPaperNotes } from '../lib/paper-set';
+import { safeFileName } from '../lib/table-tools';
 import { scrollInPane } from '../lib/scroll';
 import { InlineRuns } from './Inline';
 import { DocTable } from './DocTable';
+import { downloadText } from './PaperViews';
 
 const ABSTRACT_LABEL = /^(?:background|introduction|objectives?|aims?|purpose|(?:materials and )?methods?|design|setting|participants|interventions?|measurements?|results?|findings?|discussion|conclusions?|interpretation|significance|importance|funding)(?: and \w+)*$/i;
 const READING_RATES = [0.75, 1, 1.25, 1.5];
@@ -26,18 +29,29 @@ const READING_RATES = [0.75, 1, 1.25, 1.5];
 interface NotesViewProps {
   material: StudyMaterial;
   markdown: string;
+  title?: string;
   onAddNote: (note: string) => void;
+  onUpdateNote?: (index: number, note: string) => void;
   onRemoveNote: (index: number) => void;
+  onLocate?: (quote: string) => void;
 }
 
-export function NotesView({ material, markdown, onAddNote, onRemoveNote }: NotesViewProps) {
+export function NotesView({ material, markdown, title, onAddNote, onUpdateNote, onRemoveNote, onLocate }: NotesViewProps) {
   const termKeys = useMemo(() => new Set(material.terms.map((t) => normalizeKey(t.term))), [material]);
   const notes = useMemo(() => listPaperNotes(markdown), [markdown]);
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [editingDraft, setEditingDraft] = useState('');
+  const [copiedAll, setCopiedAll] = useState<'copied' | 'failed' | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
   // "Methods: …" in a structured abstract looks like a definition but isn't one.
   const terms = material.terms.filter((term) => term.source !== 'table' && term.source !== 'section' && !ABSTRACT_LABEL.test(term.term.trim()));
 
   const segments = useMemo(() => speakableSegments(material.doc.blocks), [material]);
   const reader = useReadAloud(segments);
+
+  useEffect(() => () => {
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+  }, []);
 
   // Follow along inside the notes column. The window itself does not scroll.
   useEffect(() => {
@@ -55,18 +69,116 @@ export function NotesView({ material, markdown, onAddNote, onRemoveNote }: Notes
     if (rect.top < 80 || rect.bottom > window.innerHeight - 40) scrollInPane(el, 'center');
   }, [reader.activeBlock, reader.status]);
 
+  const notesDocument = useMemo(() => {
+    const cleanTitle = plainTitle(title || material.doc.title || 'Paper');
+    return `# Notes: ${cleanTitle}\n\n${notes.join('\n\n')}\n`;
+  }, [title, material.doc.title, notes]);
+
+  const saveEdit = () => {
+    if (editingIndex === null || !editingDraft.trim()) return;
+    onUpdateNote?.(editingIndex, editingDraft.trim());
+    setEditingIndex(null);
+    setEditingDraft('');
+  };
+
   return (
     <div className="notes-main">
       <NoteComposer onAdd={onAddNote} />
       {notes.length > 0 && (
-        <ul className="note-list" aria-label="Your notes">
-          {notes.map((note, index) => (
-            <li key={`${index}-${note.slice(0, 24)}`}>
-              <p>{note}</p>
-              <button type="button" className="link-btn" onClick={() => onRemoveNote(index)}>Remove</button>
-            </li>
-          ))}
-        </ul>
+        <>
+          <div className="notes-export-bar">
+            <span className="notes-count">{notes.length} {notes.length === 1 ? 'note' : 'notes'}</span>
+            <div className="notes-export-actions">
+              <button
+                type="button"
+                className={`btn btn-sm ${copiedAll === 'copied' ? 'btn-success' : 'btn-ghost'}`}
+                onClick={async () => {
+                  if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+                  const ok = await copyText(notes.join('\n\n'));
+                  setCopiedAll(ok ? 'copied' : 'failed');
+                  copyTimerRef.current = window.setTimeout(() => {
+                    copyTimerRef.current = null;
+                    setCopiedAll(null);
+                  }, 2200);
+                }}
+              >
+                {copiedAll === 'copied' ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}{' '}
+                {copiedAll === 'copied' ? 'Copied' : copiedAll === 'failed' ? 'Could not copy' : 'Copy notes'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={() => downloadText(notesDocument, `${safeFileName(plainTitle(title || material.doc.title || 'paper'), 'paper')} notes.md`, 'text/markdown')}
+              >
+                <FileDown size={14} aria-hidden /> Save notes
+              </button>
+            </div>
+          </div>
+          <ul className="note-list" aria-label="Your notes">
+            {notes.map((note, index) => {
+              const isEditing = editingIndex === index;
+              const quote = extractNoteQuote(note);
+              return (
+                <li key={`${index}-${note.slice(0, 24)}`} className={isEditing ? 'note-item-editing' : undefined}>
+                  {isEditing ? (
+                    <div className="note-edit-form">
+                      <textarea
+                        className="textarea"
+                        rows={3}
+                        aria-label="Edit note"
+                        value={editingDraft}
+                        onChange={(event) => setEditingDraft(event.target.value)}
+                        onKeyDown={(event) => {
+                          if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+                            event.preventDefault();
+                            saveEdit();
+                          } else if (event.key === 'Escape') {
+                            setEditingIndex(null);
+                            setEditingDraft('');
+                          }
+                        }}
+                      />
+                      <div className="paste-form-actions">
+                        <button type="button" className="btn btn-primary btn-sm" disabled={!editingDraft.trim()} onClick={saveEdit}>
+                          Save
+                        </button>
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setEditingIndex(null); setEditingDraft(''); }}>
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="note-body">
+                        <p>{note}</p>
+                        {quote && onLocate && (
+                          <button type="button" className="cite-jump note-jump" onClick={() => onLocate(quote)}>
+                            Show in paper
+                          </button>
+                        )}
+                      </div>
+                      <div className="note-item-actions">
+                        {onUpdateNote && (
+                          <button
+                            type="button"
+                            className="link-btn"
+                            onClick={() => {
+                              setEditingIndex(index);
+                              setEditingDraft(note);
+                            }}
+                          >
+                            Edit
+                          </button>
+                        )}
+                        <button type="button" className="link-btn" onClick={() => onRemoveNote(index)}>Remove</button>
+                      </div>
+                    </>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </>
       )}
 
       {terms.length > 0 && (
@@ -220,6 +332,12 @@ function NoteComposer({ onAdd }: { onAdd: (note: string) => void }) {
         rows={4}
         value={body}
         onChange={(event) => setBody(event.target.value)}
+        onKeyDown={(event) => {
+          if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+            event.preventDefault();
+            submit();
+          }
+        }}
         readOnly={speech.listening}
         placeholder="Write a note about this paper"
         aria-label="New note"

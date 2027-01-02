@@ -38,6 +38,7 @@ export function FigureLightbox() {
   const [index, setIndex] = useState(-1);
   const [zoomed, setZoomed] = useState(false);
   const returnFocus = useRef<Element | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -81,9 +82,27 @@ export function FigureLightbox() {
     if (!open) return;
     closeButton.current?.focus();
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') close();
-      else if (event.key === 'ArrowRight') step(1);
-      else if (event.key === 'ArrowLeft') step(-1);
+      if (event.key === 'Escape') {
+        close();
+      } else if (event.key === 'ArrowRight') {
+        step(1);
+      } else if (event.key === 'ArrowLeft') {
+        step(-1);
+      } else if (event.key === 'Tab' && dialogRef.current) {
+        const focusable = [
+          ...dialogRef.current.querySelectorAll<HTMLElement>('button:not(:disabled), a[href]'),
+        ];
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
     };
     const previous = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -98,7 +117,7 @@ export function FigureLightbox() {
   const figure = figures[index];
 
   return (
-    <div className="lightbox" role="dialog" aria-modal="true" aria-label="Figure viewer" onClick={close}>
+    <div ref={dialogRef} className="lightbox" role="dialog" aria-modal="true" aria-label="Figure viewer" onClick={close}>
       <div className="lightbox-bar" onClick={(event) => event.stopPropagation()}>
         <span className="lightbox-count">
           {figures.length > 1 ? `Figure ${index + 1} of ${figures.length}` : 'Figure'}
@@ -106,6 +125,7 @@ export function FigureLightbox() {
         <button
           type="button"
           className="lightbox-btn"
+          aria-pressed={zoomed}
           onClick={() => setZoomed((value) => !value)}
           title={zoomed ? 'Fit to screen' : 'Show at full size'}
         >

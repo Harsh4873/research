@@ -279,14 +279,15 @@ export function buildPaperViews(doc: ParsedDoc, pmcid?: string): PaperViews {
       const last = views.figures[views.figures.length - 1];
       const image = block.inlines.find((run) => run.kind === 'image');
       const fallback = block.inlines.find((run) => run.kind === 'link');
+      const linkOnly = Boolean(!image && fallback && !block.text.replace(fallback.text, '').trim());
       if (last && image) last.image = image.href;
-      if (last && !image && fallback && !block.text.replace(fallback.text, '').trim()) last.link = fallback.href;
+      if (last && linkOnly && fallback) last.link = fallback.href;
       const prose = block.inlines
         .filter((run) => run.kind !== 'image')
         .map((run) => run.text)
         .join('')
         .trim();
-      if (last && prose && !image) last.caption = last.caption ? `${last.caption} ${prose}`.trim() : prose;
+      if (last && prose && !image && !linkOnly) last.caption = last.caption ? `${last.caption} ${prose}`.trim() : prose;
       // An artwork-only paragraph is not the caption, so the float stays open
       // for the paragraph that is.
       if (!image && !fallback) pendingFloat = null;

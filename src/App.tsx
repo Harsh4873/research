@@ -25,9 +25,11 @@ import { FigureLightbox } from './components/FigureLightbox';
 import { PaperReader } from './components/PaperReader';
 import { SyncMenu } from './components/SyncMenu';
 import { ReviewView, type BulkOutcome, type ImportStatus, type PaperDraft } from './components/ReviewView';
-import { appendPaperNote, applyPaperRefresh, createPaperSet, isPaperSet, paperFrontMatter, paperIdentity, plainTitle, removePaperNote } from './lib/paper-set';
+import { appendPaperNote, applyPaperRefresh, createPaperSet, isPaperSet, paperFrontMatter, paperIdentities, plainTitle, removePaperNote, setPaperTags, updatePaperNote } from './lib/paper-set';
 import { parsePaperId, describePaperId, type PaperId } from './lib/paper-id';
 import { deletePdf, getPdf, putPdf } from './lib/pdf-store';
+import { deleteReadingState } from './lib/reading-state';
+import { loadReadingPrefs, saveReadingPrefs, type ReadingPrefs } from './lib/reading-prefs';
 import { delay } from './lib/delay';
 
 /** A reference list can be long; keep one paste from running away. */
@@ -90,8 +92,8 @@ function openLinkedPaper() {
 
 const THEME_NAMES: Record<Theme, string> = { auto: 'Same as your device', light: 'Light', dark: 'Dark' };
 
-function paperKey(title: string, markdown: string): string {
-  return paperIdentity({ title, ...paperFrontMatter(markdown) });
+function paperKeys(title: string, markdown: string): string[] {
+  return paperIdentities({ title, ...paperFrontMatter(markdown) });
 }
 
 type Route =
@@ -148,6 +150,15 @@ export default function App() {
   const [syncStatus, setSyncStatus] = useState<SyncStatus>({ state: 'off' });
   const cloudRef = useRef<CloudEngine | null>(null);
   const [credentialStore, setCredentialStore] = useState<ReaderCredentialStore | null>(null);
+  const [readingPrefs, setReadingPrefs] = useState<ReadingPrefs>(loadReadingPrefs);
+
+  const updateReadingPrefs = (patch: Partial<ReadingPrefs>) => {
+    setReadingPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      saveReadingPrefs(next);
+      return next;
+    });
+  };
 
   const noteLibrarySave = (uid: string | null, saved: boolean) => {
     if (preserveUnreadable.current) {
@@ -315,6 +326,7 @@ export default function App() {
       : 'Your notes on it go too.';
     if (!window.confirm(`Remove “${plainTitle(set.title)}”? ${where}`)) return;
     void deletePdf(set.id);
+    deleteReadingState(set.id);
     setData((d) => deleteSet(d, set.id, nextDataTimestamp(d)));
     if (route.view === 'set' && route.setId === set.id) navigate('/papers');
   };
@@ -360,7 +372,11 @@ export default function App() {
     const { lookupPaper: lookup } = await import('./lib/europepmc');
     const drafts: PaperDraft[] = [];
     const failures: BulkOutcome['failures'] = [];
-    const seen = new Set(data.sets.filter((s) => isPaperSet(s.id)).map((s) => paperIdentity(paperFrontMatter(s.markdown))));
+    const seen = new Set(
+      dataRef.current.sets
+        .filter((s) => isPaperSet(s.id))
+        .flatMap((s) => paperKeys(s.title, s.markdown)),
+    );
     const stopped = { label: 'Stopped', message: 'The rest of the list was not fetched.' };
 
     for (const [index, id] of ids.entries()) {
@@ -382,9 +398,9 @@ export default function App() {
       onStatus(`Fetching ${index + 1} of ${ids.length}: ${describePaperId(id)}…`);
       try {
         const result = await lookup(id, signal);
-        const identity = paperIdentity(result.meta);
-        if (seen.has(identity)) continue;
-        seen.add(identity);
+        const identities = paperIdentities(result.meta);
+        if (identities.some((key) => seen.has(key))) continue;
+        identities.forEach((key) => seen.add(key));
         drafts.push(result);
       } catch (error) {
         if (signal?.aborted || (error as Error)?.name === 'AbortError') {
@@ -500,11 +516,15 @@ export default function App() {
   const restoreBackup = async (file: File) => {
     try {
       const papers = readLibraryBackup(await file.text());
-      const have = new Set(dataRef.current.sets.filter((set) => isPaperSet(set.id)).map((set) => paperKey(set.title, set.markdown)));
+      const have = new Set(
+        dataRef.current.sets
+          .filter((set) => isPaperSet(set.id))
+          .flatMap((set) => paperKeys(set.title, set.markdown)),
+      );
       const added = papers.filter((paper) => {
-        const key = paperKey(paper.title, paper.markdown);
-        if (have.has(key)) return false;
-        have.add(key);
+        const keys = paperKeys(paper.title, paper.markdown);
+        if (keys.some((key) => have.has(key))) return false;
+        keys.forEach((key) => have.add(key));
         return true;
       });
       setData((d) => added.reduce(
@@ -534,6 +554,34 @@ export default function App() {
     setData((d) => {
       const current = d.sets.find((candidate) => candidate.id === set.id) ?? set;
       const markdown = appendPaperNote(current.markdown, note);
+      return upsertSet(d, { ...current, markdown, updatedAt: nextDataTimestamp(d) });
+    });
+  };
+
+  const updateNote = (set: StudySet) => (index: number, note: string) => {
+    setData((d) => {
+      const current = d.sets.find((candidate) => candidate.id === set.id) ?? set;
+      const markdown = updatePaperNote(current.markdown, index, note);
+      if (markdown === current.markdown) return d;
+      return upsertSet(d, { ...current, markdown, updatedAt: nextDataTimestamp(d) });
+    });
+  };
+
+  const removeNote = (set: StudySet) => (index: number) => {
+    if (!window.confirm('Remove this note?')) return;
+    setData((d) => {
+      const current = d.sets.find((candidate) => candidate.id === set.id) ?? set;
+      const markdown = removePaperNote(current.markdown, index);
+      if (markdown === current.markdown) return d;
+      return upsertSet(d, { ...current, markdown, updatedAt: nextDataTimestamp(d) });
+    });
+  };
+
+  const saveTags = (set: StudySet) => (nextTags: string[]) => {
+    setData((d) => {
+      const current = d.sets.find((candidate) => candidate.id === set.id) ?? set;
+      const markdown = setPaperTags(current.markdown, nextTags);
+      if (markdown === current.markdown) return d;
       return upsertSet(d, { ...current, markdown, updatedAt: nextDataTimestamp(d) });
     });
   };
@@ -723,15 +771,17 @@ export default function App() {
             backLabel="Papers"
             onSaveMarkdown={saveMarkdown(activeSet)}
             onAddNote={appendNote(activeSet)}
-            onRemoveNote={(index) => {
-              if (window.confirm('Remove this note?')) saveMarkdown(activeSet)(removePaperNote(activeSet.markdown, index));
-            }}
+            onUpdateNote={updateNote(activeSet)}
+            onRemoveNote={removeNote(activeSet)}
+            onSaveTags={saveTags(activeSet)}
             onDelete={() => removeSet(activeSet)}
             onRefresh={refreshPaper}
             pdfBytes={pdfBytes}
             pdfStatus={pdfStatus}
             onAttachPdf={(file) => void attachPdf(file)}
             onRetryPdf={() => setPdfNonce((n) => n + 1)}
+            prefs={readingPrefs}
+            onPrefsChange={updateReadingPrefs}
           />
         ) : (
           <ReviewView

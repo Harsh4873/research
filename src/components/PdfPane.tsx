@@ -1,7 +1,10 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react';
+import { Minus, Plus } from 'lucide-react';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy, TextLayer } from 'pdfjs-dist';
 import { findItemSpan, findQuotePage, pageText } from '../lib/locate-quote';
 import { scrollInPane } from '../lib/scroll';
+import { readReadingState, saveReadingState } from '../lib/reading-state';
+import { PDF_ZOOM_STEPS, stepOption } from '../lib/reading-prefs';
 import '../pdf-text.css';
 
 type PdfjsApi = typeof import('pdfjs-dist');
@@ -14,15 +17,21 @@ export interface LocateRequest {
 interface PdfPaneProps {
   bytes: ArrayBuffer;
   locate: LocateRequest | null;
+  setId?: string;
+  zoom?: number;
+  onZoomChange?: (next: number) => void;
 }
 
-export function PdfPane({ bytes, locate }: PdfPaneProps) {
+export function PdfPane({ bytes, locate, setId, zoom = 1, onZoomChange }: PdfPaneProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null);
   const [pdfjs, setPdfjs] = useState<PdfjsApi | null>(null);
   const [pageTexts, setPageTexts] = useState<string[] | null>(null);
   const [width, setWidth] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageInput, setPageInput] = useState('1');
+  const restoredForRef = useRef<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -49,6 +58,63 @@ export function PdfPane({ bytes, locate }: PdfPaneProps) {
       void task?.destroy().catch(() => {});
     };
   }, [bytes]);
+
+  // Restore last viewed page once per opened PDF unless jumping to a quote.
+  useEffect(() => {
+    if (!doc || !setId || locate || restoredForRef.current === setId) return;
+    const saved = readReadingState(setId);
+    if (!saved?.pdfPage || saved.pdfPage <= 1 || saved.pdfPage > doc.numPages) {
+      restoredForRef.current = setId;
+      return;
+    }
+    const target = saved.pdfPage;
+    const frame = window.requestAnimationFrame(() => {
+      const node = scrollerRef.current?.querySelector<HTMLElement>(`[data-page="${target}"]`);
+      if (node) {
+        restoredForRef.current = setId;
+        scrollInPane(node, 'start');
+        setCurrentPage(target);
+        setPageInput(String(target));
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [doc, setId, locate, width]);
+
+  // Track visible page and persist reading position.
+  useEffect(() => {
+    const scroller = scrollerRef.current;
+    if (!scroller || !doc) return;
+    let frame = 0;
+    let saveTimer: ReturnType<typeof setTimeout> | undefined;
+    const measure = () => {
+      frame = 0;
+      const top = scroller.getBoundingClientRect().top + scroller.clientHeight * 0.25;
+      const pages = [...scroller.querySelectorAll<HTMLElement>('[data-page]')];
+      let visible = 1;
+      for (const node of pages) {
+        const box = node.getBoundingClientRect();
+        if (box.top <= top) visible = Number(node.dataset.page) || visible;
+        else break;
+      }
+      setCurrentPage(visible);
+      setPageInput(String(visible));
+      if (setId) {
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(() => {
+          saveReadingState(setId, { pdfPage: visible, pdfPages: doc.numPages });
+        }, 350);
+      }
+    };
+    const onScroll = () => {
+      if (!frame) frame = window.requestAnimationFrame(measure);
+    };
+    scroller.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      scroller.removeEventListener('scroll', onScroll);
+      if (frame) window.cancelAnimationFrame(frame);
+      clearTimeout(saveTimer);
+    };
+  }, [doc, setId]);
 
   const needsIndex = locate !== null;
   useEffect(() => {
@@ -97,24 +163,85 @@ export function PdfPane({ bytes, locate }: PdfPaneProps) {
     if (page) scrollInPane(page, 'start');
   }, [locate, pageIndex]);
 
+  const jumpToPage = (event: FormEvent) => {
+    event.preventDefault();
+    if (!doc) return;
+    const target = Math.max(1, Math.min(doc.numPages, Number.parseInt(pageInput, 10) || 1));
+    setCurrentPage(target);
+    setPageInput(String(target));
+    if (setId) saveReadingState(setId, { pdfPage: target, pdfPages: doc.numPages });
+    const node = scrollerRef.current?.querySelector<HTMLElement>(`[data-page="${target}"]`);
+    if (node) scrollInPane(node, 'start');
+  };
+
   if (error) return <p className="doc-status" role="status">{error}</p>;
   if (!doc || !pdfjs) return <p className="doc-status">Opening the PDF…</p>;
   return (
-    <div className="pdf-stack" ref={scrollerRef}>
-      {locate && pageTexts && pageIndex < 0 && (
-        <p className="locate-miss" role="status">Couldn’t find that line in the PDF.</p>
-      )}
-      {Array.from({ length: doc.numPages }, (_, index) => (
-        <PdfPage
-          key={index + 1}
-          doc={doc}
-          pdfjs={pdfjs}
-          pageNumber={index + 1}
-          width={width}
-          locate={index === pageIndex ? locate : null}
-          root={scrollerRef}
-        />
-      ))}
+    <div className="pdf-shell">
+      <div className="pdf-toolbar" role="toolbar" aria-label="PDF controls">
+        <form className="pdf-page-form" onSubmit={jumpToPage}>
+          <label htmlFor="pdf-page-input" className="sr-only">Page number</label>
+          <span>Page</span>
+          <input
+            id="pdf-page-input"
+            type="text"
+            inputMode="numeric"
+            className="pdf-page-input"
+            value={pageInput}
+            onChange={(event) => setPageInput(event.target.value)}
+            onBlur={() => setPageInput(String(currentPage))}
+          />
+          <span>of {doc.numPages}</span>
+        </form>
+        {onZoomChange && (
+          <div className="pdf-zoom-group" role="group" aria-label="PDF zoom">
+            <button
+              type="button"
+              className="icon-btn icon-btn-sm"
+              aria-label="Zoom out"
+              title="Zoom out"
+              disabled={zoom <= PDF_ZOOM_STEPS[0]}
+              onClick={() => onZoomChange(stepOption(PDF_ZOOM_STEPS, zoom, -1))}
+            >
+              <Minus size={14} aria-hidden />
+            </button>
+            <button
+              type="button"
+              className="pdf-zoom-reset"
+              title="Reset zoom"
+              onClick={() => onZoomChange(1)}
+            >
+              {Math.round(zoom * 100)}%
+            </button>
+            <button
+              type="button"
+              className="icon-btn icon-btn-sm"
+              aria-label="Zoom in"
+              title="Zoom in"
+              disabled={zoom >= PDF_ZOOM_STEPS[PDF_ZOOM_STEPS.length - 1]}
+              onClick={() => onZoomChange(stepOption(PDF_ZOOM_STEPS, zoom, 1))}
+            >
+              <Plus size={14} aria-hidden />
+            </button>
+          </div>
+        )}
+      </div>
+      <div className="pdf-stack" ref={scrollerRef}>
+        {locate && pageTexts && pageIndex < 0 && (
+          <p className="locate-miss" role="status">Couldn’t find that line in the PDF.</p>
+        )}
+        {Array.from({ length: doc.numPages }, (_, index) => (
+          <PdfPage
+            key={index + 1}
+            doc={doc}
+            pdfjs={pdfjs}
+            pageNumber={index + 1}
+            width={width * zoom}
+            locate={index === pageIndex ? locate : null}
+            root={scrollerRef}
+          />
+        ))}
+      </div>
     </div>
   );
 }
@@ -148,6 +275,7 @@ function PdfPage({ doc, pdfjs, pageNumber, width, locate, root }: {
 
   useEffect(() => {
     let cancelled = false;
+    setError('');
     void doc.getPage(pageNumber).then(
       (next) => { if (!cancelled) setPage(next); },
       () => { if (!cancelled) setError(`Page ${pageNumber} could not be opened.`); },
@@ -158,7 +286,7 @@ function PdfPage({ doc, pdfjs, pageNumber, width, locate, root }: {
   const viewport = useMemo(() => {
     if (!page || width <= 0) return null;
     const base = page.getViewport({ scale: 1 });
-    return page.getViewport({ scale: Math.min(1.8, width / base.width) });
+    return page.getViewport({ scale: Math.min(2.4, width / base.width) });
   }, [page, width]);
 
   useEffect(() => {

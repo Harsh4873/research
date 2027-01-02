@@ -28,6 +28,18 @@ export function paperIdentity(meta: { pmid?: string; pmcid?: string; doi?: strin
   return `title:${(meta.title ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()}`;
 }
 
+/** Every normalized identifier key a paper carries, for reliable duplicate detection. */
+export function paperIdentities(meta: { pmid?: string; pmcid?: string; doi?: string; title?: string }): string[] {
+  const keys: string[] = [];
+  if (meta.pmid) keys.push(`pmid:${meta.pmid.trim()}`);
+  if (meta.pmcid) keys.push(`pmcid:${meta.pmcid.trim().toUpperCase()}`);
+  if (meta.doi) keys.push(`doi:${meta.doi.trim().replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '').toLowerCase()}`);
+  if (keys.length === 0) {
+    keys.push(`title:${(meta.title ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()}`);
+  }
+  return keys;
+}
+
 /** Keep the first copy of each distinct paper, preferring richer full text. */
 export function dedupePapers<T extends { meta: { pmid?: string; pmcid?: string; doi?: string; title?: string }; fullText?: boolean }>(
   items: T[],
@@ -54,6 +66,61 @@ export interface PaperFrontMatter {
   pdfurl?: string;
   license?: string;
   keywords?: string;
+  tags?: string;
+}
+
+/** Parse comma-separated tags from front matter. */
+export function parsePaperTags(raw?: string): string[] {
+  if (!raw) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of raw.split(',')) {
+    const tag = part.replace(/\s+/g, ' ').trim();
+    const key = tag.toLowerCase();
+    if (!tag || seen.has(key)) continue;
+    seen.add(key);
+    out.push(tag);
+  }
+  return out;
+}
+
+/** Read a paper's saved tags directly from its Markdown. */
+export function paperTags(markdown: string): string[] {
+  return parsePaperTags(paperFrontMatter(markdown).tags);
+}
+
+function escapeTagLine(tags: readonly string[]): string {
+  const clean = tags
+    .map((tag) => tag.replace(/[\r\n,]+/g, ' ').replace(/\s+/g, ' ').replace(/"/g, "'").trim())
+    .filter(Boolean)
+    .join(', ');
+  if (!clean) return '';
+  return /[:#\-[\]{}&*!|>%@`]/.test(clean) ? `"${clean}"` : clean;
+}
+
+/** Write or remove the `tags:` field inside YAML front matter without disturbing other fields. */
+export function setPaperTags(markdown: string, nextTags: readonly string[]): string {
+  const unique = parsePaperTags(nextTags.map((tag) => tag.replace(/,/g, ' ')).join(','));
+  const value = escapeTagLine(unique);
+  const normalized = markdown.replace(/\r\n?/g, '\n');
+  if (normalized.startsWith('---\n')) {
+    const lines = normalized.split('\n');
+    let end = -1;
+    for (let j = 1; j < lines.length; j += 1) {
+      const t = lines[j].trim();
+      if (t === '---' || t === '...') {
+        end = j;
+        break;
+      }
+    }
+    if (end > 0) {
+      const body = lines.slice(1, end).filter((line) => !/^tags:\s*/i.test(line));
+      if (value) body.push(`tags: ${value}`);
+      return ['---', ...body, lines[end], ...lines.slice(end + 1)].join('\n');
+    }
+  }
+  if (!value) return normalized;
+  return `---\ntags: ${value}\n---\n\n${normalized}`;
 }
 
 /** Read the YAML front matter Review writes at the top of each paper set. */
@@ -99,7 +166,32 @@ export function appendPaperNote(markdown: string, note: string): string {
 /** Each paragraph under the notes heading. */
 export function listPaperNotes(markdown: string): string[] {
   const { notes } = splitPaperNotes(markdown);
-  return notes.replace(ADDED_NOTES_HEADING, '').split(/\n{2,}/).map((note) => note.trim()).filter(Boolean);
+  if (!notes) return [];
+  const lines = notes.split('\n');
+  const body = ADDED_NOTES_LINE.test(lines[0]?.trim() ?? '') ? lines.slice(1).join('\n') : notes;
+  return body.split(/\n{2,}/).map((note) => note.trim()).filter(Boolean);
+}
+
+/** Replace one note by index, keeping the other notes and paper text intact. */
+export function updatePaperNote(markdown: string, index: number, nextNote: string): string {
+  const { content } = splitPaperNotes(markdown);
+  const trimmed = nextNote.trim();
+  const list = listPaperNotes(markdown);
+  if (index < 0 || index >= list.length || !trimmed) return markdown;
+  const updated = list.map((note, position) => (position === index ? trimmed : note));
+  return `${content.trimEnd()}\n\n${ADDED_NOTES_HEADING}\n\n${updated.join('\n\n')}\n`;
+}
+
+/** Extract the quoted passage from a saved quote note like `> "..."` or `> "..." (p. 4)`. */
+export function extractNoteQuote(note: string): string | null {
+  const firstLine = note.trim().split('\n')[0]?.trim() ?? '';
+  if (!firstLine.startsWith('>')) return null;
+  const text = firstLine
+    .replace(/^>\s*/, '')
+    .replace(/\s*\(p\.\s*\d+\)\s*$/i, '')
+    .replace(/^[“"]|[”"]$/g, '')
+    .trim();
+  return text.length >= 6 ? text : null;
 }
 
 export function removePaperNote(markdown: string, index: number): string {
@@ -110,14 +202,17 @@ export function removePaperNote(markdown: string, index: number): string {
 }
 
 /**
- * Merge a fresh fetch with the user's current notes. The fetched content wins;
- * the notes section from the current copy is preserved verbatim underneath.
+ * Merge a fresh fetch with the user's current notes and tags. The fetched content wins;
+ * the notes section and user tags from the current copy are preserved verbatim.
  */
 export function applyPaperRefresh(currentMarkdown: string, fetchedMarkdown: string): string {
   const { notes } = splitPaperNotes(currentMarkdown);
+  const currentTags = paperTags(currentMarkdown);
   const { content } = splitPaperNotes(fetchedMarkdown);
-  if (!notes) return fetchedMarkdown;
-  return `${content.trimEnd()}\n\n${notes}\n`;
+  const withTags = currentTags.length > 0 ? setPaperTags(content, currentTags) : fetchedMarkdown;
+  if (!notes) return currentTags.length > 0 ? withTags : fetchedMarkdown;
+  const refreshedContent = splitPaperNotes(withTags).content;
+  return `${refreshedContent.trimEnd()}\n\n${notes}\n`;
 }
 
 /** "Journal of Bacteriology, 2024" for cards and headers. */

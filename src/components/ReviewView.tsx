@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { AlertTriangle, ArrowRight, Loader2, Search, Upload, X } from 'lucide-react';
 import type { AppData, StudyMaterial, StudySet } from '../model';
-import { isPaperSet, paperSubtitle, plainTitle } from '../lib/paper-set';
+import { isPaperSet, paperSubtitle, paperTags, plainTitle } from '../lib/paper-set';
 import { findExistingPaper, searchPapers } from '../lib/paper-search';
 import { parsePaperInput, type PaperId } from '../lib/paper-id';
 import { isReferenceFile } from '../lib/reference-file';
+import { exportBibtex, exportRis, type CiteFields } from '../lib/cite';
+import { formatReadingProgress, readReadingStates } from '../lib/reading-state';
 import type { PaperConversion } from '../lib/jats';
 import type { SkimSection } from '../lib/paper-skim';
-import { LiveSkimList } from './PaperViews';
+import { downloadText, LiveSkimList } from './PaperViews';
 
 export interface PaperDraft extends PaperConversion {
   fullText: boolean;
@@ -46,6 +48,8 @@ type Phase =
   | { kind: 'error'; message: string }
   | { kind: 'bulk'; outcome: BulkOutcome };
 
+type SortOrder = 'recent' | 'title' | 'year-desc' | 'year-asc';
+
 /** Well-known papers that are free to read in full. */
 const EXAMPLES = [
   { label: 'AlphaFold', detail: 'Nature, 2021', value: 'PMC8371605' },
@@ -57,6 +61,8 @@ export function ReviewView(props: ReviewViewProps) {
   const { data, materialFor } = props;
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('');
+  const [selectedTag, setSelectedTag] = useState<string | null>(null);
+  const [sortBy, setSortBy] = useState<SortOrder>('recent');
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
   const [dragOver, setDragOver] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -73,10 +79,66 @@ export function ReviewView(props: ReviewViewProps) {
     };
   }, []);
 
-  const papers = data.sets.filter((set) => isPaperSet(set.id));
+  const papers = useMemo(() => data.sets.filter((set) => isPaperSet(set.id)), [data.sets]);
   const busy = phase.kind === 'working';
   const input = parsePaperInput(query);
+  const readingStates = useMemo(() => readReadingStates(), [data.sets]);
+  const tagsByPaper = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const paper of papers) map.set(paper.id, paperTags(paper.markdown));
+    return map;
+  }, [papers]);
+  const allTags = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const tags of tagsByPaper.values()) {
+      for (const tag of tags) {
+        const key = tag.toLowerCase();
+        if (!seen.has(key)) seen.set(key, tag);
+      }
+    }
+    return [...seen.values()].sort((a, b) => a.localeCompare(b));
+  }, [tagsByPaper]);
+  const activeTag = selectedTag && allTags.some((tag) => tag.toLowerCase() === selectedTag.toLowerCase())
+    ? selectedTag
+    : null;
   const matches = useMemo(() => searchPapers(data.sets, filter), [data.sets, filter]);
+  const visibleMatches = useMemo(() => {
+    const filtered = activeTag
+      ? matches.filter((match) =>
+          (tagsByPaper.get(match.set.id) ?? []).some((tag) => tag.toLowerCase() === activeTag.toLowerCase()),
+        )
+      : matches;
+    if (sortBy === 'recent') {
+      if (filter.trim()) return filtered;
+      return [...filtered].sort((a, b) => b.set.updatedAt - a.set.updatedAt);
+    }
+    if (sortBy === 'title') {
+      return [...filtered].sort((a, b) => plainTitle(a.set.title).localeCompare(plainTitle(b.set.title)));
+    }
+    const yearOf = (raw?: string) => {
+      const parsed = Number.parseInt(raw ?? '', 10);
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    };
+    return [...filtered].sort((a, b) => {
+      const ya = yearOf(a.front.year);
+      const yb = yearOf(b.front.year);
+      if (ya === null && yb === null) return plainTitle(a.set.title).localeCompare(plainTitle(b.set.title));
+      if (ya === null) return 1;
+      if (yb === null) return -1;
+      return sortBy === 'year-desc' ? yb - ya : ya - yb;
+    });
+  }, [matches, activeTag, tagsByPaper, sortBy, filter]);
+  const isFiltered = Boolean(filter.trim() || activeTag);
+  const citationsToExport = (): CiteFields[] =>
+    visibleMatches.map(({ set, front }) => ({
+      title: front.title || set.title,
+      authors: front.authors,
+      journal: front.journal,
+      year: front.year,
+      doi: front.doi,
+      pmid: front.pmid,
+      pmcid: front.pmcid,
+    }));
 
   const run = async (task: (onStatus: ImportStatus) => Promise<Phase>) => {
     setPhase({ kind: 'working', status: 'Starting…' });
@@ -357,33 +419,84 @@ export function ReviewView(props: ReviewViewProps) {
         <section className="sets-section" aria-label="Your papers">
           <div className="library-head">
             <h2 className="section-title">Your papers</h2>
-            <div className="review-search-field library-filter">
-              <Search size={16} aria-hidden />
-              <input
-                className="input"
-                value={filter}
-                onChange={(event) => setFilter(event.target.value)}
-                placeholder="Search your papers"
-                aria-label="Search your papers"
-                spellCheck={false}
-              />
-              {filter && (
-                <button type="button" className="find-clear" onClick={() => setFilter('')} aria-label="Clear search">
-                  <X size={15} aria-hidden />
-                </button>
+            <div className="library-controls">
+              <div className="review-search-field library-filter">
+                <Search size={16} aria-hidden />
+                <input
+                  className="input"
+                  value={filter}
+                  onChange={(event) => setFilter(event.target.value)}
+                  placeholder="Search your papers"
+                  aria-label="Search your papers"
+                  spellCheck={false}
+                />
+                {filter && (
+                  <button type="button" className="find-clear" onClick={() => setFilter('')} aria-label="Clear search">
+                    <X size={15} aria-hidden />
+                  </button>
+                )}
+              </div>
+              {papers.length > 1 && (
+                <label className="library-sort">
+                  <span className="sr-only">Sort papers</span>
+                  <select value={sortBy} onChange={(event) => setSortBy(event.target.value as SortOrder)}>
+                    <option value="recent">{filter.trim() ? 'Best match' : 'Recent'}</option>
+                    <option value="title">Title</option>
+                    <option value="year-desc">Year (newest)</option>
+                    <option value="year-asc">Year (oldest)</option>
+                  </select>
+                </label>
               )}
             </div>
-            {filter.trim() && (
+            {isFiltered && (
               <p className="find-count">
-                {matches.length} {matches.length === 1 ? 'paper' : 'papers'}
+                {visibleMatches.length} {visibleMatches.length === 1 ? 'paper' : 'papers'}
               </p>
             )}
           </div>
 
-          {matches.length === 0 ? (
+          {allTags.length > 0 && (
+            <div className="tag-filter-row" role="group" aria-label="Filter by tag">
+              <button
+                type="button"
+                className={`tag-filter-chip ${!activeTag ? 'is-active' : ''}`}
+                aria-pressed={!activeTag}
+                onClick={() => setSelectedTag(null)}
+              >
+                All
+              </button>
+              {allTags.map((tag) => {
+                const selected = activeTag?.toLowerCase() === tag.toLowerCase();
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    className={`tag-filter-chip ${selected ? 'is-active' : ''}`}
+                    aria-pressed={selected}
+                    onClick={() => setSelectedTag(selected ? null : tag)}
+                  >
+                    {tag}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {visibleMatches.length === 0 ? (
             <div className="mode-empty">
-              <p>None of your papers mention “{filter.trim()}”.</p>
-              {parsePaperInput(filter).kind !== 'invalid' && (
+              <p>
+                {activeTag && !filter.trim()
+                  ? `No papers are tagged “${activeTag}”.`
+                  : activeTag
+                    ? `None of your papers tagged “${activeTag}” mention “${filter.trim()}”.`
+                    : `None of your papers mention “${filter.trim()}”.`}
+              </p>
+              {activeTag && (
+                <button type="button" className="btn btn-sm" onClick={() => setSelectedTag(null)}>
+                  Clear tag filter
+                </button>
+              )}
+              {!activeTag && parsePaperInput(filter).kind !== 'invalid' && (
                 <button
                   type="button"
                   className="btn btn-primary"
@@ -398,15 +511,24 @@ export function ReviewView(props: ReviewViewProps) {
             </div>
           ) : (
             <div className="sets-grid">
-              {matches.map(({ set, front, fields, snippet }) => {
+              {visibleMatches.map(({ set, front, fields, snippet }) => {
                 const material = materialFor(set);
                 const subtitle = paperSubtitle(front);
+                const cardTags = tagsByPaper.get(set.id) ?? [];
+                const progressLabel = formatReadingProgress(readingStates[set.id]);
                 return (
                   <div key={set.id} className="set-card">
                     <button type="button" className="set-card-main" onClick={() => props.onOpen(set)}>
                       <div className="set-card-title">{plainTitle(set.title)}</div>
                       {subtitle && <div className="set-card-sub">{subtitle}</div>}
                       {front.authors && <div className="set-card-authors">{front.authors}</div>}
+                      {cardTags.length > 0 && (
+                        <div className="card-tags">
+                          {cardTags.map((tag) => (
+                            <span key={tag} className="card-tag">{tag}</span>
+                          ))}
+                        </div>
+                      )}
                       {fields.length > 0 && (
                         <div className="match-fields">
                           {fields.map((field) => (
@@ -419,6 +541,7 @@ export function ReviewView(props: ReviewViewProps) {
                       {snippet && <p className="match-snippet">{snippet}</p>}
                       <div className="set-card-meta">
                         <span>{material.stats.readingMinutes} min read</span>
+                        {progressLabel && <span>{progressLabel}</span>}
                         {/PubMed abstract/i.test(front.source ?? '') && <span>Abstract only</span>}
                       </div>
                     </button>
@@ -438,13 +561,39 @@ export function ReviewView(props: ReviewViewProps) {
         </section>
       )}
 
-      <section className="library-backup" aria-label="Backup">
+      <section className="library-backup" aria-label="Backup and citations">
         {papers.length > 0 && (
           <p>Clearing this browser’s data deletes your papers and notes. A backup keeps the text and notes, but not the PDF files.</p>
         )}
         <div>
           {papers.length > 0 && (
-            <button type="button" className="btn btn-sm" onClick={props.onBackup}>Download backup</button>
+            <>
+              <button type="button" className="btn btn-sm" onClick={props.onBackup}>Download backup</button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={visibleMatches.length === 0}
+                onClick={() => downloadText(
+                  exportBibtex(citationsToExport()),
+                  `papers-${new Date().toLocaleDateString('en-CA')}.bib`,
+                  'application/x-bibtex',
+                )}
+              >
+                {isFiltered ? `Save BibTeX (${visibleMatches.length})` : 'Save BibTeX'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={visibleMatches.length === 0}
+                onClick={() => downloadText(
+                  exportRis(citationsToExport()),
+                  `papers-${new Date().toLocaleDateString('en-CA')}.ris`,
+                  'application/x-research-info-systems',
+                )}
+              >
+                {isFiltered ? `Save RIS (${visibleMatches.length})` : 'Save RIS'}
+              </button>
+            </>
           )}
           <button type="button" className={papers.length > 0 ? 'btn btn-sm' : 'link-btn'} onClick={() => restoreInput.current?.click()}>
             Restore a backup

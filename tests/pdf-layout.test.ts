@@ -91,6 +91,16 @@ describe('orderColumns', () => {
     const lines = Array.from({ length: 10 }, (_, i) => line(`row ${i}`, { x: 40, right: 560, y: 100 + i * 12 }));
     expect(orderColumns(lines, 612)).toEqual(lines);
   });
+
+  it('does not duplicate a narrow centered line across both columns', () => {
+    const lines: PdfLine[] = [];
+    for (let i = 0; i < 5; i++) lines.push(line(`left ${i}`, { x: 40, right: 270, y: 100 + i * 12 }));
+    for (let i = 0; i < 5; i++) lines.push(line(`right ${i}`, { x: 340, right: 570, y: 100 + i * 12 }));
+    lines.push(line('vs', { x: 295, right: 315, y: 180 }));
+    const ordered = orderColumns(lines, 612);
+    expect(ordered).toHaveLength(lines.length);
+    expect(ordered.filter((item) => item.text === 'vs')).toHaveLength(1);
+  });
 });
 
 describe('running heads and page numbers', () => {

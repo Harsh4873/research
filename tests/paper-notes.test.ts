@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { appendPaperNote, applyPaperRefresh, splitPaperNotes } from '../src/lib/paper-set';
+import {
+  appendPaperNote,
+  applyPaperRefresh,
+  extractNoteQuote,
+  listPaperNotes,
+  setPaperTags,
+  splitPaperNotes,
+  updatePaperNote,
+} from '../src/lib/paper-set';
 
 const ABSTRACT = `---
 title: Sample
@@ -88,5 +96,24 @@ describe('paper refresh preserves notes', () => {
     const merged = applyPaperRefresh(current, `${FULL_TEXT.trimEnd()}\n\n## Results\n\nNew.\n`);
     expect(merged).toContain('Lowercase heading.');
     expect(merged).toContain('## Results');
+    expect(listPaperNotes(current)).toEqual(['Lowercase heading.']);
+  });
+
+  it('edits one note in place and extracts quote notes for jumping', () => {
+    const two = appendPaperNote(appendPaperNote(ABSTRACT, 'First idea.'), '> “Survival rose by 18%.” (p. 4)');
+    const edited = updatePaperNote(two, 0, 'Updated idea.');
+    expect(listPaperNotes(edited)).toEqual(['Updated idea.', '> “Survival rose by 18%.” (p. 4)']);
+    expect(extractNoteQuote('> “Survival rose by 18%.” (p. 4)')).toBe('Survival rose by 18%.');
+    expect(extractNoteQuote('Plain note')).toBeNull();
+    expect(updatePaperNote(two, 0, '   ')).toBe(two);
+    expect(updatePaperNote(two, 9, 'Nope')).toBe(two);
+  });
+
+  it('keeps user tags when refreshing a paper', () => {
+    const tagged = appendPaperNote(setPaperTags(ABSTRACT, ['methods', 'TB']), 'Keep note.');
+    const merged = applyPaperRefresh(tagged, FULL_TEXT);
+    expect(merged).toContain('tags: methods, TB');
+    expect(merged).toContain('## Methods');
+    expect(merged).toContain('Keep note.');
   });
 });

@@ -8,10 +8,13 @@ https://harsh.bet/research/
 
 - Opens a DOI, PubMed number, PubMed Central number, link, PDF, or a whole reference list (Word, text, CSV or RIS).
 - Gets free full text from Europe PMC, then PubMed Central, and falls back to the abstract.
-- Reads PDFs in the browser with PDF.js. They are never uploaded.
+- Reads PDFs in the browser with PDF.js (with page jump and zoom). They are never uploaded.
+- Lets you adjust article text size and font (serif or sans), and remembers your reading position on each paper.
 - Picks out the question, method, result and limits using the authors' own sentences, each linked to its place in the paper.
 - Lists findings, numbers, tables (with CSV download), figures, extra files, similar papers and citations.
-- Saves notes, and cites in APA, BibTeX and RIS.
+- Saves, edits, copies and exports notes as Markdown, with one-click jumps to quoted lines.
+- Supports tags, tag filtering, sorting, and library search (including tags and keywords).
+- Cites in APA, BibTeX and RIS, including exporting the listed library papers as a single `.bib` or `.ris` file.
 - Keeps everything in the browser, with a backup file. Sync is only set up for the site owner.
 
 ## Run it
@@ -41,6 +44,7 @@ There is no server. A paper is stored as Markdown with its details in the front 
 | Reading PDFs | `src/lib/pdf-import.ts`, `pdf-layout.ts` |
 | Summary, findings, tables, numbers | `src/lib/paper-skim.ts`, `synthesis.ts`, `paper-view.ts` |
 | Saved papers and backups | `src/lib/store.ts`; PDFs are in IndexedDB (`pdf-store.ts`) |
+| Reading comfort and saved progress | `src/lib/reading-prefs.ts`, `reading-state.ts` |
 | Explain and TAMU AI | `src/lib/paper-guide.ts`, `reader-chat.ts` |
 
 Tables are laid out on a grid before they become Markdown, so merged cells keep their values under the right heading.

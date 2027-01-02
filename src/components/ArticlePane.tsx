@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent } from 'react';
 import { FileUp, ListTree } from 'lucide-react';
 import type { Block, ListBlock, ParsedDoc } from '../model';
 import { findQuotePage } from '../lib/locate-quote';
 import { scrollInPane } from '../lib/scroll';
+import { readReadingState, saveReadingState } from '../lib/reading-state';
+import { FONT_SIZE_STEPS, stepOption, type ReadingPrefs } from '../lib/reading-prefs';
 import { InlineRuns } from './Inline';
 import { DocTable } from './DocTable';
 import type { LocateRequest } from './PdfPane';
@@ -86,21 +88,31 @@ function ArticleBlock({ block }: { block: Block }) {
   }
 }
 
+const SERIF_STACK = "'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, Cambria, serif";
+const SANS_STACK = "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+
 export function ArticlePane({
   doc,
   locate,
   status,
   onFile,
   onRetry,
+  setId,
+  prefs,
+  onPrefsChange,
 }: {
   doc: ParsedDoc;
   locate: LocateRequest | null;
   status: PdfLoadStatus;
   onFile: (file: File) => void;
   onRetry?: () => void;
+  setId?: string;
+  prefs?: ReadingPrefs;
+  onPrefsChange?: (patch: Partial<ReadingPrefs>) => void;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const paneRef = useRef<HTMLDivElement>(null);
+  const restoredForRef = useRef<string | null>(null);
   const [progress, setProgress] = useState(0);
   const [current, setCurrent] = useState(-1);
   const outline = useMemo(
@@ -113,14 +125,31 @@ export function ArticlePane({
     [doc],
   );
 
+  // Restore scroll position once per opened paper unless jumping to a quote.
+  useEffect(() => {
+    const pane = paneRef.current;
+    if (!pane || !setId || locate || restoredForRef.current === setId) return;
+    const saved = readReadingState(setId);
+    restoredForRef.current = setId;
+    if (!saved?.articleProgress || saved.articleProgress <= 0.01) return;
+    const target = saved.articleProgress;
+    const frame = window.requestAnimationFrame(() => {
+      const room = pane.scrollHeight - pane.clientHeight;
+      if (room > 0) pane.scrollTop = Math.round(target * room);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [setId, locate, doc]);
+
   useEffect(() => {
     const pane = paneRef.current;
     if (!pane) return;
     let frame = 0;
+    let saveTimer: ReturnType<typeof setTimeout> | undefined;
     const measure = () => {
       frame = 0;
       const room = pane.scrollHeight - pane.clientHeight;
-      setProgress(room > 0 ? Math.min(1, pane.scrollTop / room) : 0);
+      const nextProgress = room > 0 ? Math.min(1, Math.max(0, pane.scrollTop / room)) : 0;
+      setProgress(nextProgress);
       const top = pane.getBoundingClientRect().top + 72;
       let at = -1;
       for (const item of outline) {
@@ -129,17 +158,28 @@ export function ArticlePane({
         else if (node) break;
       }
       setCurrent(at);
+      return nextProgress;
     };
     const onScroll = () => {
-      if (!frame) frame = window.requestAnimationFrame(measure);
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        const nextProgress = measure();
+        if (setId) {
+          clearTimeout(saveTimer);
+          saveTimer = setTimeout(() => {
+            saveReadingState(setId, { articleProgress: nextProgress });
+          }, 350);
+        }
+      });
     };
     measure();
     pane.addEventListener('scroll', onScroll, { passive: true });
     return () => {
       pane.removeEventListener('scroll', onScroll);
       if (frame) window.cancelAnimationFrame(frame);
+      clearTimeout(saveTimer);
     };
-  }, [outline]);
+  }, [outline, setId]);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragOver, setDragOver] = useState(false);
@@ -168,6 +208,13 @@ export function ArticlePane({
     setDragOver(false);
     take(event.dataTransfer.files[0]);
   };
+
+  const articleStyle = prefs
+    ? ({
+        '--article-size': `${prefs.fontSize}px`,
+        '--article-font': prefs.font === 'sans' ? SANS_STACK : SERIF_STACK,
+      } as CSSProperties)
+    : undefined;
 
   return (
     <div
@@ -203,6 +250,48 @@ export function ArticlePane({
               ))}
             </select>
           </label>
+        )}
+        {prefs && onPrefsChange && (
+          <div className="article-type-controls" role="group" aria-label="Text size and style">
+            <button
+              type="button"
+              className={`article-font-btn ${prefs.font === 'serif' ? 'is-active' : ''}`}
+              aria-pressed={prefs.font === 'serif'}
+              title="Serif font"
+              onClick={() => onPrefsChange({ font: 'serif' })}
+            >
+              Serif
+            </button>
+            <button
+              type="button"
+              className={`article-font-btn ${prefs.font === 'sans' ? 'is-active' : ''}`}
+              aria-pressed={prefs.font === 'sans'}
+              title="Sans-serif font"
+              onClick={() => onPrefsChange({ font: 'sans' })}
+            >
+              Sans
+            </button>
+            <button
+              type="button"
+              className="article-size-btn"
+              aria-label="Smaller text"
+              title="Smaller text"
+              disabled={prefs.fontSize <= FONT_SIZE_STEPS[0]}
+              onClick={() => onPrefsChange({ fontSize: stepOption(FONT_SIZE_STEPS, prefs.fontSize, -1) })}
+            >
+              A−
+            </button>
+            <button
+              type="button"
+              className="article-size-btn"
+              aria-label="Larger text"
+              title="Larger text"
+              disabled={prefs.fontSize >= FONT_SIZE_STEPS[FONT_SIZE_STEPS.length - 1]}
+              onClick={() => onPrefsChange({ fontSize: stepOption(FONT_SIZE_STEPS, prefs.fontSize, 1) })}
+            >
+              A+
+            </button>
+          </div>
         )}
         <div className="article-progress" aria-hidden>
           <span style={{ transform: `scaleX(${progress})` }} />
@@ -245,7 +334,7 @@ export function ArticlePane({
           That line isn’t in the extracted text.
         </p>
       )}
-      <article className="article" ref={rootRef}>
+      <article className="article" ref={rootRef} style={articleStyle}>
         {doc.blocks.map((block, index) => {
           const text = blockText(block);
           if (!text.trim()) {

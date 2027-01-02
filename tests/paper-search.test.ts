@@ -135,6 +135,34 @@ describe('searchPapers', () => {
     expect(searchPapers(LIBRARY, 'rivera')[0].set.id).toBe('paper-a');
     expect(paperRecords([...LIBRARY])).not.toBe(first);
   });
+
+  it('indexes tags and keywords and preserves snippet casing', () => {
+    const tagged = paper('e', {
+      title: 'Column design study',
+      tags: 'methods, priority',
+      keywords: 'chromatography',
+      doi: 'https://doi.org/10.1000/TagTest',
+    }, 'We measured Signal Peak height across replicates.');
+    const tagHit = searchPapers([tagged], 'priority');
+    expect(tagHit).toHaveLength(1);
+    expect(tagHit[0].fields).toContain('tag');
+    expect(searchPapers([tagged], 'chromatography')).toHaveLength(1);
+    const bodyHit = searchPapers([tagged], 'signal');
+    expect(bodyHit[0].snippet).toContain('Signal Peak');
+    expect(findExistingPaper([tagged], { kind: 'doi', value: '10.1000/tagtest' })?.id).toBe('paper-e');
+  });
+
+  it('strips CRLF front matter terminated by dots', () => {
+    const doc: StudySet = {
+      id: 'paper-dots',
+      title: 'Dot end',
+      markdown: '---\r\ntitle: Dot end\r\nsecretmeta: HiddenValue\r\n...\r\n\r\nVisible phrase.\r\n',
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    expect(searchPapers([doc], 'HiddenValue')).toEqual([]);
+    expect(searchPapers([doc], 'Visible')).toHaveLength(1);
+  });
 });
 
 describe('findExistingPaper', () => {

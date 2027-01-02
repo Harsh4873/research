@@ -37,6 +37,10 @@ describe('tableToCsv', () => {
   it('writes group bands as a labelled row', () => {
     expect(tableToCsv(header, rows).split('\r\n')[1]).toBe('Taxonomic divisions,,,');
   });
+
+  it('pads short rows to match header width', () => {
+    expect(tableToCsv(['A', 'B', 'C'], [['1', '2']])).toBe('A,B,C\r\n1,2,\r\n');
+  });
 });
 
 describe('safeFileName', () => {

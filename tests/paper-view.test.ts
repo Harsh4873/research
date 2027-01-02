@@ -94,6 +94,15 @@ describe('data view extraction', () => {
     expect(views.figures[0].caption).toContain('Kaplan-Meier');
   });
 
+  it('keeps link-only fallback labels out of figure captions', () => {
+    const withFallback = parseMarkdown(
+      '#### Figure 2. Plot\n\n[Open figure](https://example.org/fig2.png)\n\nObserved trend over time.\n',
+    );
+    const parsed = buildPaperViews(withFallback);
+    expect(parsed.figures[0].link).toBe('https://example.org/fig2.png');
+    expect(parsed.figures[0].caption).toBe('Plot Observed trend over time.');
+  });
+
   it('collects the data availability statement', () => {
     expect(views.availability).toHaveLength(1);
     expect(views.availability[0].text).toContain('PRJNA123456');

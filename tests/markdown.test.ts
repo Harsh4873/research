@@ -74,6 +74,12 @@ describe('parseMarkdown', () => {
     ]);
   });
 
+  it('keeps escaped pipes inside table cells', () => {
+    const doc = parseMarkdown('| Expr | Note |\n| --- | --- |\n| a \\| b | ok |\n');
+    const table = doc.blocks[0] as TableBlock;
+    expect(table.rows).toEqual([['a | b', 'ok']]);
+  });
+
   it('parses fenced code without interpreting its contents', () => {
     const doc = parseMarkdown('```python\n# not a heading\nx = 1\n```\n');
     expect(doc.blocks[0]).toEqual({ type: 'code', lang: 'python', code: '# not a heading\nx = 1' });

@@ -1,18 +1,21 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import {
   ArrowLeft,
   BookOpen,
   ExternalLink,
   Highlighter,
   NotebookPen,
+  Plus,
   Quote,
   Search,
   Table2,
+  X,
   Zap,
   Network,
 } from 'lucide-react';
 import type { Mode, StudyMaterial, StudySet } from '../model';
-import { paperSubtitle, plainTitle } from '../lib/paper-set';
+import { paperSubtitle, paperTags, plainTitle } from '../lib/paper-set';
+import type { ReadingPrefs } from '../lib/reading-prefs';
 import { PaperGuide } from './PaperGuide';
 import type { GuidePassage } from '../lib/paper-guide';
 import { NotesView } from './NotesView';
@@ -46,13 +49,17 @@ export function PaperReader({
   backLabel,
   onSaveMarkdown,
   onAddNote,
+  onUpdateNote,
   onRemoveNote,
+  onSaveTags,
   onDelete,
   onRefresh,
   pdfBytes,
   pdfStatus,
   onAttachPdf,
   onRetryPdf,
+  prefs,
+  onPrefsChange,
 }: {
   set: StudySet;
   material: StudyMaterial;
@@ -62,13 +69,17 @@ export function PaperReader({
   backLabel: string;
   onSaveMarkdown: (markdown: string) => void;
   onAddNote: (note: string) => void;
+  onUpdateNote?: (index: number, note: string) => void;
   onRemoveNote: (index: number) => void;
+  onSaveTags?: (tags: string[]) => void;
   onDelete: () => void;
   onRefresh?: (set: StudySet) => Promise<string>;
   pdfBytes: ArrayBuffer | null;
   pdfStatus: PdfLoadStatus;
   onAttachPdf: (file: File) => void;
   onRetryPdf?: () => void;
+  prefs?: ReadingPrefs;
+  onPrefsChange?: (patch: Partial<ReadingPrefs>) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(set.markdown);
@@ -86,6 +97,25 @@ export function PaperReader({
   const [highlight, setHighlight] = useState<GuidePassage | null>(null);
   const [citing, setCiting] = useState(false);
   const [selected, setSelected] = useState<GuidePassage | null>(null);
+  const [addingTag, setAddingTag] = useState(false);
+  const [tagDraft, setTagDraft] = useState('');
+  const tagInputRef = useRef<HTMLInputElement>(null);
+  const tags = paperTags(set.markdown);
+
+  useEffect(() => {
+    if (addingTag) tagInputRef.current?.focus();
+  }, [addingTag]);
+
+  const submitTag = (event: FormEvent) => {
+    event.preventDefault();
+    if (!onSaveTags) return;
+    const additions = tagDraft.split(',').map((part) => part.trim()).filter(Boolean);
+    if (additions.length > 0) {
+      onSaveTags([...tags, ...additions]);
+    }
+    setTagDraft('');
+    setAddingTag(false);
+  };
 
   useEffect(() => {
     const capture = () => {
@@ -162,7 +192,13 @@ export function PaperReader({
           </button>
         </div>
         {showPdf ? (
-          <PdfPane bytes={pdfBytes} locate={locate} />
+          <PdfPane
+            bytes={pdfBytes}
+            locate={locate}
+            setId={set.id}
+            zoom={prefs?.pdfZoom ?? 1}
+            onZoomChange={onPrefsChange ? (pdfZoom) => onPrefsChange({ pdfZoom }) : undefined}
+          />
         ) : format === 'pdf' && (pdfStatus === 'error' || pdfStatus === 'missing') && embedSources.length > 0 ? (
           <PdfEmbed
             sources={embedSources}
@@ -202,6 +238,9 @@ export function PaperReader({
             status={pdfStatus}
             onFile={(file) => { setFormat('auto'); onAttachPdf(file); }}
             onRetry={onRetryPdf}
+            setId={set.id}
+            prefs={prefs}
+            onPrefsChange={onPrefsChange}
           />
         )}
       </section>
@@ -281,6 +320,52 @@ export function PaperReader({
               </NewTabLink>
             )}
           </div>
+          {onSaveTags && (
+            <div className="reader-tags" aria-label="Tags">
+              {tags.map((tag) => (
+                <span key={tag} className="tag-pill">
+                  <span>{tag}</span>
+                  <button
+                    type="button"
+                    className="tag-remove"
+                    aria-label={`Remove tag ${tag}`}
+                    onClick={() => onSaveTags(tags.filter((item) => item !== tag))}
+                  >
+                    <X size={11} aria-hidden />
+                  </button>
+                </span>
+              ))}
+              {addingTag ? (
+                <form className="tag-add-form" onSubmit={submitTag}>
+                  <input
+                    ref={tagInputRef}
+                    type="text"
+                    className="tag-add-input"
+                    value={tagDraft}
+                    onChange={(event) => setTagDraft(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Escape') {
+                        setTagDraft('');
+                        setAddingTag(false);
+                      }
+                    }}
+                    onBlur={() => {
+                      if (!tagDraft.trim()) setAddingTag(false);
+                    }}
+                    placeholder="Add tag"
+                    aria-label="Add tag"
+                  />
+                  <button type="submit" className="btn btn-sm btn-primary" disabled={!tagDraft.trim()}>
+                    Add
+                  </button>
+                </form>
+              ) : (
+                <button type="button" className="tag-add-btn" onClick={() => setAddingTag(true)}>
+                  <Plus size={12} aria-hidden /> Tag
+                </button>
+              )}
+            </div>
+          )}
           <input
             ref={fileRef}
             type="file"
@@ -393,7 +478,17 @@ export function PaperReader({
 
         <div className="reader-body">
           {active === 'explain' && <PaperGuide doc={material.doc} selected={selected} clearSelection={() => setSelected(null)} onLocate={jump} />}
-          {active === 'notes' && <NotesView material={material} markdown={set.markdown} onAddNote={onAddNote} onRemoveNote={onRemoveNote} />}
+          {active === 'notes' && (
+            <NotesView
+              material={material}
+              markdown={set.markdown}
+              title={set.title}
+              onAddNote={onAddNote}
+              onUpdateNote={onUpdateNote}
+              onRemoveNote={onRemoveNote}
+              onLocate={jump}
+            />
+          )}
           {active === 'data' && <DataView doc={material.doc} pmcid={front.pmcid} setId={set.id} onLocate={jump} />}
           {active === 'claims' && <ClaimsView doc={material.doc} pmcid={front.pmcid} setId={set.id} onLocate={jump} />}
           {active === 'find' && <FindView doc={material.doc} setId={set.id} onLocate={jump} />}

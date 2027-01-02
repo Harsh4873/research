@@ -44,7 +44,9 @@ export function tableToCsv(header: readonly string[], rows: readonly (readonly s
     if (row.kind === 'group') {
       lines.push([csvCell(row.text), ...Array(Math.max(0, width - 1)).fill('')].join(','));
     } else {
-      lines.push(row.cells.map(csvCell).join(','));
+      const padded = [...row.cells];
+      while (padded.length < width) padded.push('');
+      lines.push(padded.map(csvCell).join(','));
     }
   }
   return lines.join('\r\n') + '\r\n';

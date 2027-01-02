@@ -28,6 +28,7 @@ import { scrollInPane } from '../lib/scroll';
 import { FigureThumbImage, NewTabLink, PaperImage } from './Inline';
 import { DocTable } from './DocTable';
 import { safeFileName, tableToCsv } from '../lib/table-tools';
+import { plainTitle } from '../lib/paper-set';
 
 function jumpToNotes(setId: string, headingId?: string) {
   window.location.hash = `/set/${setId}/notes`;
@@ -75,14 +76,22 @@ function Passage({
 
 function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) {
   const [note, setNote] = useState<'copied' | 'failed' | null>(null);
+  const timerRef = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+  }, []);
   return (
     <button
       type="button"
       className={`btn btn-sm ${note === 'copied' ? 'btn-success' : 'btn-ghost'}`}
       onClick={async () => {
+        if (timerRef.current !== null) window.clearTimeout(timerRef.current);
         const ok = await copyText(text);
         setNote(ok ? 'copied' : 'failed');
-        window.setTimeout(() => setNote(null), 2200);
+        timerRef.current = window.setTimeout(() => {
+          timerRef.current = null;
+          setNote(null);
+        }, 2200);
       }}
     >
       {note === 'copied' ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}{' '}
@@ -679,8 +688,9 @@ export function SkimReport({
     .slice(0, 12);
 
   const saveSynthesis = () => {
+    const clean = plainTitle(title || 'Paper summary');
     const markdown = synthesisMarkdown({
-      title: title || 'Paper summary',
+      title: clean,
       citation,
       link,
       brief,
@@ -690,7 +700,7 @@ export function SkimReport({
       sections,
       figures: views.figures.map((figure) => ({ label: figure.label, caption: figure.caption, image: figure.image })),
     });
-    downloadText(markdown, `${safeFileName(title || 'paper')} summary.md`, 'text/markdown');
+    downloadText(markdown, `${safeFileName(clean, 'paper')} summary.md`, 'text/markdown');
   };
 
   if (sections.length === 0 && briefIsEmpty(brief) && glanceIsEmpty(glance)) {
@@ -799,7 +809,7 @@ export function SkimReport({
           <div className="figure-strip">
             {keyFigures.map((figure) => (
               <button
-                key={figure.image}
+                key={`${figure.label}-${figure.image}`}
                 type="button"
                 className="figure-thumb"
                 onClick={(event) => openFigure(

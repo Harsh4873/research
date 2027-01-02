@@ -1,5 +1,5 @@
 import type { StudySet } from '../model';
-import { paperFrontMatter, paperIdentity, isPaperSet, type PaperFrontMatter } from './paper-set';
+import { paperFrontMatter, paperIdentities, parsePaperTags, isPaperSet, type PaperFrontMatter } from './paper-set';
 import type { PaperId } from './paper-id';
 import { normalizePmcid } from './paper-id';
 
@@ -10,12 +10,16 @@ export interface PaperRecord {
   authors: string;
   journal: string;
   year: string;
+  keywords: string;
+  tags: string;
   ids: string[];
   /** Lower-cased body text, without the front matter. */
   body: string;
+  /** Original-case body text for cleaner search snippets. */
+  rawBody: string;
 }
 
-export type MatchField = 'title' | 'author' | 'journal' | 'year' | 'id' | 'text';
+export type MatchField = 'title' | 'author' | 'journal' | 'year' | 'id' | 'tag' | 'text';
 
 export interface PaperMatch {
   set: StudySet;
@@ -27,13 +31,19 @@ export interface PaperMatch {
 }
 
 function stripFrontMatter(markdown: string): string {
-  if (!markdown.startsWith('---')) return markdown;
-  const end = markdown.indexOf('\n---', 3);
-  return end < 0 ? markdown : markdown.slice(end + 4);
+  const normalized = markdown.replace(/\r\n?/g, '\n');
+  if (!normalized.startsWith('---\n')) return normalized;
+  const lines = normalized.split('\n');
+  for (let j = 1; j < lines.length; j += 1) {
+    const t = lines[j].trim();
+    if (t === '---' || t === '...') return lines.slice(j + 1).join('\n');
+  }
+  return normalized;
 }
 
 export function paperRecord(set: StudySet): PaperRecord {
   const front = paperFrontMatter(set.markdown);
+  const rawBody = stripFrontMatter(set.markdown);
   const ids = [front.pmid, front.pmcid, front.doi].filter(Boolean).map((value) => String(value).toLowerCase());
   return {
     set,
@@ -42,8 +52,11 @@ export function paperRecord(set: StudySet): PaperRecord {
     authors: fold(front.authors ?? ''),
     journal: fold(front.journal ?? ''),
     year: front.year ?? '',
+    keywords: fold(front.keywords ?? ''),
+    tags: fold(parsePaperTags(front.tags).join(' ')),
     ids,
-    body: fold(stripFrontMatter(set.markdown)),
+    body: fold(rawBody),
+    rawBody,
   };
 }
 
@@ -129,17 +142,18 @@ export function paperRecords(sets: StudySet[]): PaperRecord[] {
   return records;
 }
 
-function snippetAround(body: string, token: string): string | undefined {
+function snippetAround(body: string, rawBody: string, token: string): string | undefined {
   const at = body.indexOf(token);
   if (at < 0) return undefined;
+  const source = rawBody.length === body.length ? rawBody : body;
   const start = Math.max(0, at - 60);
-  const end = Math.min(body.length, at + token.length + 90);
-  const text = body
+  const end = Math.min(source.length, at + token.length + 90);
+  const text = source
     .slice(start, end)
     .replace(/\s+/g, ' ')
     .replace(/^\S*\s/, start > 0 ? '' : '$&')
     .trim();
-  return `${start > 0 ? '…' : ''}${text}${end < body.length ? '…' : ''}`;
+  return `${start > 0 ? '…' : ''}${text}${end < source.length ? '…' : ''}`;
 }
 
 /**
@@ -196,10 +210,18 @@ export function searchPapers(sets: StudySet[], query: string): PaperMatch[] {
         tokenScore = Math.max(tokenScore, 8);
         fields.add('year');
       }
+      if (record.tags && record.tags.includes(token)) {
+        tokenScore = Math.max(tokenScore, 14);
+        fields.add('tag');
+      }
+      if (record.keywords && record.keywords.includes(token)) {
+        tokenScore = Math.max(tokenScore, 10);
+        fields.add('text');
+      }
       if (tokenScore === 0 && record.body.includes(token)) {
         tokenScore = 3;
         fields.add('text');
-        snippet = snippet ?? snippetAround(record.body, token);
+        snippet = snippet ?? snippetAround(record.body, record.rawBody, token);
       }
       if (tokenScore === 0) {
         everyTokenMatched = false;
@@ -228,11 +250,8 @@ export function findExistingPaper(sets: StudySet[], id: PaperId): StudySet | und
     .filter((set) => isPaperSet(set.id))
     .find((set) => {
       const front = paperFrontMatter(set.markdown);
-      if (paperIdentity(front) === wanted) return true;
-      // A paper stored by PMID is still the paper this DOI points at.
-      if (id.kind === 'pmid' && front.pmid === id.value) return true;
+      if (paperIdentities(front).includes(wanted)) return true;
       if (id.kind === 'pmcid' && front.pmcid && normalizePmcid(front.pmcid) === normalizePmcid(id.value)) return true;
-      if (id.kind === 'doi' && front.doi && front.doi.toLowerCase() === id.value.toLowerCase()) return true;
       return false;
     });
 }
